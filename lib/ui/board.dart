@@ -334,7 +334,7 @@ class PiecePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(48, 30), painter: _PreviewPainter(piece));
+      CustomPaint(size: const Size(38, 30), painter: _PreviewPainter(piece));
 }
 
 class _PreviewPainter extends CustomPainter {
@@ -344,7 +344,7 @@ class _PreviewPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const block = 11.0;
+    const block = 8.5;
     final w = piece.widthInGrains / kBlockSize * block;
     final h = piece.heightInGrains / kBlockSize * block;
     final origin = Offset((size.width - w) / 2, (size.height - h) / 2);

@@ -7,6 +7,12 @@ import 'sand_world.dart';
 const int kBoardWidth = 80;
 const int kBoardHeight = 152;
 
+/// Simulation steps per 1/60 s frame.
+const int kSandSteps = 3;
+
+/// How many coming pieces the player can see.
+const int kPreviewCount = 3;
+
 /// Rows above this line are the drop zone. Sand resting there ends the game.
 const int kDangerRow = 32;
 
@@ -53,7 +59,7 @@ class GameSession {
     _bag = PieceBag(this.seed, colorCount);
     _applyLayout();
     current = _bag.next();
-    upcoming = _bag.next();
+    upcoming = [for (var i = 0; i < kPreviewCount; i++) _bag.next()];
     pieceX = (kBoardWidth - current.widthInGrains) ~/ 2;
     _resetAimTimer();
   }
@@ -67,7 +73,9 @@ class GameSession {
   late final SandWorld world;
   late PieceBag _bag;
   late Piece current;
-  late Piece upcoming;
+
+  /// The next pieces in the order they will arrive.
+  late List<Piece> upcoming;
   int pieceX = 0;
 
   GameStatus status = GameStatus.playing;
@@ -173,22 +181,40 @@ class GameSession {
     _settled = false;
     _events.add(const DropEvent());
 
-    current = upcoming;
-    upcoming = _bag.next();
+    current = upcoming.first;
+    upcoming = [...upcoming.skip(1), _bag.next()];
     moveTo(pieceX);
     _resetAimTimer();
     return true;
+  }
+
+  bool _dropQueued = false;
+
+  /// What the player's release does: drop now, or right after the explosion
+  /// that is playing, so the input is never lost.
+  void requestDrop() {
+    if (flashing.isNotEmpty) {
+      _dropQueued = true;
+    } else {
+      drop();
+    }
   }
 
   /// Advances the game by one 1/60 s step and returns what happened.
   List<GameEvent> tick() {
     if (status != GameStatus.playing) {
       // Let the remaining sand finish falling behind the end screen.
-      world
-        ..step()
-        ..step();
+      for (var i = 0; i < kSandSteps; i++) {
+        world.step();
+      }
     } else if (flashing.isNotEmpty) {
-      if (--flashLeft <= 0) _explode();
+      if (--flashLeft <= 0) {
+        _explode();
+        if (_dropQueued) {
+          _dropQueued = false;
+          drop();
+        }
+      }
     } else {
       _simulate();
       _updateAim();
@@ -207,10 +233,12 @@ class GameSession {
 
   void _simulate() {
     if (_settled) return;
-    // Two sand steps per frame keep the fall snappy.
-    final a = world.step();
-    final b = world.step();
-    _settled = !a && !b;
+    // Several sand steps per frame make the sand pour quickly.
+    var moved = false;
+    for (var i = 0; i < kSandSteps; i++) {
+      if (world.step()) moved = true;
+    }
+    _settled = !moved;
     if (++_sinceCheck >= 4 || _settled) {
       _sinceCheck = 0;
       final spans = world.findSpans();
@@ -242,7 +270,6 @@ class GameSession {
       // Classic mode gets harder: a fifth colour joins.
       colorCount = 5;
       _bag = PieceBag(seed + piecesUsed, colorCount);
-      upcoming = _bag.next();
     }
     if (goalReached) _finish(true);
   }
@@ -322,7 +349,7 @@ class GameSession {
     copy.world.copyFrom(world);
     copy
       ..current = current
-      ..upcoming = upcoming
+      ..upcoming = List.of(upcoming)
       ..pieceX = pieceX
       ..colorCount = colorCount
       ..status = status

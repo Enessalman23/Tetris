@@ -127,7 +127,7 @@ class GameScreenState extends State<GameScreen>
 
   void _drop() {
     if (_paused) return;
-    session.drop();
+    session.requestDrop();
     // Events are delivered by the next tick.
     setState(() {});
   }
@@ -209,7 +209,17 @@ class GameScreenState extends State<GameScreen>
             children: [
               const OutlineText('SIRADA', size: 12, color: kGold),
               const SizedBox(height: 4),
-              PiecePreview(session.upcoming),
+              Row(
+                children: [
+                  // The very next piece is bright, later ones fade.
+                  for (var i = 0; i < session.upcoming.length; i++)
+                    Opacity(
+                      key: Key('next_$i'),
+                      opacity: 1 - i * 0.22,
+                      child: PiecePreview(session.upcoming[i]),
+                    ),
+                ],
+              ),
             ],
           ),
         ],

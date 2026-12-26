@@ -252,7 +252,7 @@ const List<LevelDef> kLevels = [
     goal: GoalType.dig,
     colors: 5,
     pieces: 46,
-    layout: ['#........#', '#PPggggPP#', '#RRBBYYRR#'],
+    layout: ['.PPggggPP.', '#RRBBYYRR#'],
   ),
   LevelDef(
     id: 29,

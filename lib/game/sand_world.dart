@@ -35,7 +35,11 @@ class SandWorld {
   static const int maxVelocity = 40;
 
   /// Chance that a resting grain on a slope starts to slide in a given step.
-  static const double slideChance = 0.45;
+  static const double slideChance = 0.9;
+
+  /// Chance that a surface grain runs two cells sideways to reach a drop,
+  /// which makes piles flatter than a plain 45 degree sand heap.
+  static const double flowChance = 0.6;
 
   final int width;
   final int height;
@@ -174,6 +178,25 @@ class SandWorld {
           }
           continue;
         }
+
+        // Run along the surface towards a drop that is one cell further away.
+        var flowed = false;
+        for (final d in [first, -first]) {
+          final nx = x + 2 * d;
+          if (nx < 0 || nx >= w) continue;
+          if (cells[i + d] != kEmpty ||
+              cells[i + 2 * d] != kEmpty ||
+              cells[i + w + 2 * d] != kEmpty) {
+            continue;
+          }
+          active = true;
+          flowed = true;
+          if (_rng.nextDouble() < flowChance) {
+            _move(i, i + w + 2 * d, min(max(v ~/ 2, 4), maxVelocity));
+          }
+          break;
+        }
+        if (flowed) continue;
 
         // A hard landing kicks the grain sideways.
         if (v >= 20 && _rng.nextDouble() < 0.35) {

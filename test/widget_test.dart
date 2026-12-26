@@ -44,6 +44,9 @@ void main() {
     await tester.tap(find.bySemanticsLabel('KLASİK'));
     await frames(tester, 40);
     expect(game(tester).session.piecesUsed, 0);
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(Key('next_$i')), findsOneWidget);
+    }
 
     await tester.drag(find.byKey(const Key('board')), const Offset(60, 0));
     await frames(tester, 10);

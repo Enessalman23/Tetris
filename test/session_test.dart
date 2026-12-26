@@ -81,6 +81,23 @@ void main() {
     expect(game.world.grainCount, lessThan(before));
   });
 
+  test('a release during an explosion drops right after it', () {
+    final game = GameSession(seed: 4);
+    for (var x = 0; x < kBoardWidth; x++) {
+      game.world.put(x, kBoardHeight - 1, 1);
+    }
+    game.drop(); // starts the simulation, which finds the red row
+    while (game.flashing.isEmpty) {
+      game.tick();
+    }
+    game.requestDrop();
+    expect(game.piecesUsed, 1);
+    while (game.flashing.isNotEmpty) {
+      game.tick();
+    }
+    expect(game.piecesUsed, 2);
+  });
+
   test('sand above the danger line ends the game', () {
     final game = GameSession(seed: 5);
     // Fill the play area with upright stripes, which can never span the board.
@@ -144,12 +161,23 @@ void main() {
         greaterThan(game.world.cells.length ~/ 2));
   });
 
+  test('the three shown pieces arrive in that order', () {
+    final game = GameSession(seed: 11);
+    expect(game.upcoming, hasLength(3));
+    final shown = List.of(game.upcoming);
+    for (final expected in shown) {
+      game.drop();
+      expect(game.current, same(expected));
+      expect(game.upcoming, hasLength(3));
+      game.runUntilSettled();
+    }
+  });
+
   test('a level always deals the same pieces', () {
     List<(int, int)> deal() {
       final game = GameSession(level: _oneRow);
       return [
-        (game.current.shape, game.current.color),
-        (game.upcoming.shape, game.upcoming.color),
+        for (final p in [game.current, ...game.upcoming]) (p.shape, p.color),
       ];
     }
 

@@ -51,6 +51,21 @@ void main() {
       }
     });
 
+    test('sand is runny: piles end up flatter than 45 degrees', () {
+      final w = SandWorld(60, 60);
+      fill(w, 26, 0, 34, 40, 1);
+      w.settle();
+      var left = 59, right = 0;
+      for (var x = 0; x < 60; x++) {
+        if (w.cellAt(x, 59) == 0) continue;
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+      final height = 60 - w.topSandRow;
+      expect(right - left + 1, greaterThan(height * 2.8));
+      expect(w.grainCount, 320);
+    });
+
     test('stones stay put and hold sand up', () {
       final w = SandWorld(11, 20);
       for (var x = 3; x < 8; x++) {

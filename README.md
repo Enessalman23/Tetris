@@ -6,6 +6,7 @@ Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutt
 
 - Bloğu parmağınla sürükle; bıraktığın anda kuma dönüşür. Dokunmak veya **DÖNDÜR** bloğu çevirir,
   yukarı kaydırmak bırakmayı iptal eder.
+- Sıradaki 3 blok ekranın üstünde görünür.
 - Aynı renk kum sol duvardan sağ duvara kesintisiz ulaşınca (çapraz temas da sayılır) patlar.
 - Üstteki kumlar akar; art arda patlamalar kombo puanı verir.
 - Kum kırmızı çizginin üstünde kalırsa oyun biter.
