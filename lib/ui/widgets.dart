@@ -14,8 +14,6 @@ const List<Color> kSandColors = [
   Color(0xFF45C65A),
   Color(0xFFF7C63D),
   Color(0xFFB05CF0),
-  Color(0xFFEDE8DC),
-  Color(0xFFFF8526),
 ];
 
 /// A PixelLab image scaled up without blurring.
@@ -108,7 +106,6 @@ class GameButton extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.icon,
-    this.trailing,
     this.width = 260,
     this.height = 68,
     this.fontSize = 22,
@@ -117,7 +114,6 @@ class GameButton extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
   final String? icon;
-  final Widget? trailing;
   final double width;
   final double height;
   final double fontSize;
@@ -173,10 +169,6 @@ class _GameButtonState extends State<GameButton> {
                       const SizedBox(width: 8),
                     ],
                     OutlineText(widget.label, size: widget.fontSize),
-                    if (widget.trailing != null) ...[
-                      const SizedBox(width: 8),
-                      widget.trailing!,
-                    ],
                   ],
                 ),
               ),

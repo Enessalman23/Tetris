@@ -42,7 +42,7 @@ void main() {
         Offset(i.isEven ? -70.0 : 60.0 + i * 4, 0),
       );
       await wait(tester, 900);
-      await tester.tap(find.bySemanticsLabel(RegExp('SAKLA|DEĞİŞTİR')));
+
     }
     SchedulerBinding.instance.removeTimingsCallback(record);
     expect(session(tester).piecesUsed, greaterThanOrEqualTo(8));

@@ -16,7 +16,7 @@ class Sfx {
         AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers)
             .build(),
       );
-      for (final name in ['click', 'drop', 'match', 'explode', 'win', 'lose']) {
+      for (final name in ['click', 'drop', 'match', 'explode', 'combo', 'burn', 'win', 'lose']) {
         final player = AudioPlayer();
         await player.setPlayerMode(PlayerMode.lowLatency);
         await player.setReleaseMode(ReleaseMode.stop);

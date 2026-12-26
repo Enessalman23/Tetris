@@ -12,11 +12,29 @@ import 'explosion_fx.dart';
 import 'widgets.dart';
 
 class _Popup {
-  _Popup(this.text, this.y);
+  _Popup(this.text, this.y, {this.size = 34, this.color = kGold});
   final String text;
   final double y;
+  final double size;
+  final Color color;
   int age = 0;
+  static const int life = 75;
 }
+
+/// Cheer colours, hotter as the run gets longer.
+const List<Color> _praiseColors = [
+  Color(0xFF8CF27A),
+  Color(0xFF5FE1FF),
+  Color(0xFFFFD76A),
+  Color(0xFFFF9A3D),
+  Color(0xFFFF6BD6),
+];
+
+/// How long the board takes to burn after a lost game.
+const int kBurnSteps = 130;
+
+/// Height in grains of the glowing band between fresh sand and nothing.
+const int _burnBand = 34;
 
 /// Turns the simulation into pixels and owns the explosion effects.
 class BoardRenderer extends ChangeNotifier {
@@ -30,10 +48,92 @@ class BoardRenderer extends ChangeNotifier {
   ui.Image? image;
   Uint8List? _stone;
   int _stoneSize = 0;
+  final Random _rng = Random();
   bool _decoding = false;
   bool _disposed = false;
   int frame = 0;
   double shake = 0;
+  int _explosions = 0;
+
+  /// Steps since the board caught fire, or null while the game goes on.
+  int? _burning;
+  int _burnTop = 0;
+
+  bool get isBurning => _burning != null;
+
+  /// Sets every grain on fire, from the floor upwards.
+  void burn() {
+    _burning = 0;
+    _burnTop = min(session.world.topSandRow, kBoardHeight - 1);
+    shake = 10;
+    flash = 0.3;
+    _popups.add(_Popup(
+      'OYUN BİTTİ',
+      110,
+      size: 60,
+      color: const Color(0xFFFF5A3D),
+    ));
+  }
+
+  void celebrate() => _fx.celebrate();
+
+  /// Row the fire has reached; grains below it are alight.
+  double get _fireRow {
+    final t = min(1.0, _burning! / kBurnSteps);
+    return kBoardHeight + 6 - t * (kBoardHeight + 6 - _burnTop + _burnBand);
+  }
+
+  void _tickBurn() {
+    final step = _burning;
+    if (step == null) return;
+    _burning = step + 1;
+    if (step >= kBurnSteps) return;
+    final row = _fireRow.round() + 4;
+    if (row < 0 || row >= kBoardHeight) return;
+    for (var i = 0; i < 9; i++) {
+      final x = _rng.nextInt(kBoardWidth);
+      if (session.world.cellAt(x, row) != kEmpty) {
+        _fx.flame(x.toDouble(), row.toDouble());
+      }
+    }
+    if (step % 20 == 0) shake = max(shake, 4);
+  }
+
+  /// Turns fresh pixels white hot, orange, red, charred and then away.
+  void _applyFire() {
+    final line = _fireRow;
+    final flicker = frame * 0.35;
+    for (var i = 0; i < session.world.cells.length; i++) {
+      final o = i * 4;
+      if (_pixels[o + 3] == 0) continue;
+      final x = i % kBoardWidth;
+      final y = i ~/ kBoardWidth;
+      // A ragged, moving front.
+      final edge = sin(x * 0.21 + flicker) * 5 +
+          sin(x * 0.57 - flicker * 1.7) * 3 +
+          ((x * 37 + y * 91) % 13) * 0.6;
+      final depth = (y - line + edge) / _burnBand;
+      if (depth <= 0) continue;
+      if (depth >= 1) {
+        _pixels.fillRange(o, o + 4, 0);
+        continue;
+      }
+      final int r, g, b;
+      if (depth < 0.18) {
+        (r, g, b) = (255, 244, 190);
+      } else if (depth < 0.4) {
+        (r, g, b) = (255, 160, 30);
+      } else if (depth < 0.62) {
+        (r, g, b) = (214, 58, 16);
+      } else {
+        final ash = 30 + (x * 7 + y * 13 + frame) % 22;
+        (r, g, b) = (ash + 28, ash, ash);
+      }
+      _pixels[o] = r;
+      _pixels[o + 1] = g;
+      _pixels[o + 2] = b;
+    }
+  }
   double flash = 0;
 
   Future<void> loadStoneTexture() async {
@@ -47,7 +147,8 @@ class BoardRenderer extends ChangeNotifier {
   }
 
   void explode(ExplodeEvent event) {
-    _fx.burst(event);
+    const styles = ExplosionStyle.values;
+    _fx.burst(event, styles[_explosions++ % styles.length]);
     var sumY = 0;
     for (final g in event.grains) {
       sumY += g.y;
@@ -55,11 +156,24 @@ class BoardRenderer extends ChangeNotifier {
     shake = min(14, 7 + event.combo * 2.0);
     flash = 0.3;
     final y = event.grains.isEmpty ? 140.0 : sumY / event.grains.length;
-    final combo = event.combo > 1 ? 'KOMBO x${event.combo}\n' : '';
-    _popups.add(_Popup('$combo+${event.points}', y));
+    _popups.add(_Popup('+${event.points}', y));
+    final praise = praiseFor(event.combo);
+    if (praise != null) {
+      // One cheer at a time: a newer, bigger one replaces the last.
+      _popups.removeWhere((p) => p.y == _praiseRow);
+      final step = min(event.combo - 2, _praiseColors.length - 1);
+      _popups.add(_Popup(
+        '$praise\nKOMBO x${event.combo}',
+        _praiseRow,
+        size: 48.0 + step * 6,
+        color: _praiseColors[step],
+      ));
+    }
   }
 
-  void announce(String message) => _popups.add(_Popup(message, 112));
+  static const double _praiseRow = 118;
+
+  void announce(String message) => _popups.add(_Popup(message, 190));
 
   bool get hasEffects =>
       _fx.isActive || _popups.isNotEmpty || shake > 0 || flash > 0;
@@ -67,11 +181,12 @@ class BoardRenderer extends ChangeNotifier {
   /// Advances the effects by one 1/60 s step.
   void tickEffects() {
     frame++;
+    _tickBurn();
     _fx.tick();
     for (final p in _popups) {
       p.age++;
     }
-    _popups.removeWhere((p) => p.age > 60);
+    _popups.removeWhere((p) => p.age > _Popup.life);
     shake = shake < 0.3 ? 0 : shake * 0.88;
     flash = flash < 0.02 ? 0 : flash * 0.82;
   }
@@ -146,6 +261,7 @@ class BoardRenderer extends ChangeNotifier {
       _pixels[o + 2] = (b + (255 - b) * white).toInt();
       _pixels[o + 3] = 255;
     }
+    if (_burning != null) _applyFire();
     if (session.flashing.isNotEmpty) {
       // The group heats up while a bright wave runs across it.
       final t = 1 - session.flashLeft / kFlashSteps;
@@ -229,32 +345,43 @@ class BoardPainter extends CustomPainter {
     }
 
     for (final popup in renderer._popups) {
-      final alpha = popup.age < 40 ? 1.0 : (60 - popup.age) / 20;
+      final left = _Popup.life - popup.age;
+      final alpha = left > 20 ? 1.0 : max(0.0, left / 20);
       final text = TextPainter(
         text: TextSpan(
           text: popup.text,
           style: TextStyle(
             fontFamily: 'Pixel',
-            fontSize: 34,
-            color: kGold.withValues(alpha: alpha),
+            fontSize: popup.size,
+            height: 0.95,
+            color: popup.color.withValues(alpha: alpha),
             shadows: [
-              Shadow(
-                color: kInk.withValues(alpha: alpha),
-                offset: const Offset(3, 3),
-              ),
+              for (final offset in const [
+                Offset(3, 3),
+                Offset(-2, -2),
+                Offset(2, -2),
+                Offset(-2, 2),
+              ])
+                Shadow(
+                  color: kInk.withValues(alpha: alpha),
+                  offset: offset,
+                ),
             ],
           ),
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width);
-      text.paint(
-        canvas,
-        Offset(
-          (size.width - text.width) / 2,
-          popup.y * s - popup.age * 0.9 - text.height / 2,
-        ),
-      );
+      // Pops in with an overshoot, then drifts upwards.
+      final pop = popup.age >= 14
+          ? 1.0
+          : Curves.easeOutBack.transform(popup.age / 14);
+      canvas
+        ..save()
+        ..translate(size.width / 2, popup.y * s - popup.age * 0.7)
+        ..scale(0.3 + 0.7 * pop);
+      text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
+      canvas.restore();
     }
     canvas.restore();
   }

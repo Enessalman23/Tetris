@@ -52,7 +52,8 @@ class _MenuScreenState extends State<MenuScreen>
           const SizedBox(height: 12),
           const OutlineText(
             'Bloğu parmağınla sürükle, bırakınca kuma dönüşür.\n\n'
-            'Blok dönmez. SAKLA ile kenara koyup sonra kullan.\n\n'
+            'Sıradaki 3 bloğa bakıp yerini planla.\n\n'
+            'Art arda patlatırsan kombo puanı katlanır.\n\n'
             'Aynı renk kum sol duvardan sağ duvara ulaşınca patlar.\n\n'
             'Kum kırmızı çizgiyi geçerse oyun biter.',
             size: 16,

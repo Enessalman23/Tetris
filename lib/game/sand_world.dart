@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 /// Cell values stored in [SandWorld.cells].
 const int kEmpty = 0;
-const int kColorCount = 7;
+const int kColorCount = 5;
 const int kStone = 255;
 
 /// A single grain that left the board because its colour spanned a row.

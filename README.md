@@ -5,17 +5,19 @@ Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutt
 ## Oynanış
 
 - Bloğu parmağınla sürükle; bıraktığın anda kuma dönüşür. Bloklar döndürülemez, rastgele
-  yönde gelir; **SAKLA** ile birini kenara koyup sonra değiştirebilirsin. Yukarı kaydırmak bırakmayı iptal eder.
+  yönde gelir; Yukarı kaydırmak bırakmayı iptal eder.
 - Sıradaki 3 blok ekranın üstünde görünür.
 - Aynı renk kum sol duvardan sağ duvara kesintisiz ulaşınca (çapraz temas da sayılır) patlar.
-- Üstteki kumlar akar; art arda patlamalar kombo puanı verir.
-- Kum kırmızı çizginin üstünde kalırsa oyun biter.
+- Üstteki kumlar akar; art arda patlamalar (zincirleme ya da peş peşe
+  bloklarla) kombo sayılır, puanı katlar.
+- Kum kırmızı çizginin üstünde kalırsa oyun biter; tüm kum alev alıp yanar.
+- Patlamalar sırayla 5 farklı tarzda oynar.
 
 ## Modlar
 
 - **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 1.000 mor,
-  2.500 iki renkli bloklar, 5.000 beyaz, 8.000 turuncu.
-- **Challenge:** 4 bölümde 40 seviye. İki renkli bloklar 21., beyaz 31., turuncu 36. seviyede gelir. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
+  2.500 iki renkli bloklar.
+- **Challenge:** 4 bölümde 40 seviye. Beşinci renk ve iki renkli bloklar 21. seviyede gelir. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
   Kalan blok sayısına göre 1-3 yıldız.
 
 ## Kum fiziği

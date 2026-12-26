@@ -68,26 +68,19 @@ GameSession solve(GameSession game) {
   game.runUntilSettled();
   while (game.status == GameStatus.playing) {
     var bestValue = double.negativeInfinity;
-    bool? bestSwap;
-    var bestX = 0;
-    for (final swap in [false, true]) {
-      final option = game.fork();
-      if (swap && !option.hold()) continue;
-      final max = game.world.width - option.current.widthInGrains;
-      for (var x = 0; x <= max; x += kBlockSize) {
-        final trial = option.fork()..pieceX = x;
-        if (!trial.drop()) continue;
-        trial.runUntilSettled();
-        final value = _score(game, trial);
-        if (value > bestValue) {
-          bestValue = value;
-          bestSwap = swap;
-          bestX = x;
-        }
+    int? bestX;
+    final max = game.world.width - game.current.widthInGrains;
+    for (var x = 0; x <= max; x += kBlockSize) {
+      final trial = game.fork()..pieceX = x;
+      if (!trial.drop()) continue;
+      trial.runUntilSettled();
+      final value = _score(game, trial);
+      if (value > bestValue) {
+        bestValue = value;
+        bestX = x;
       }
     }
-    if (bestSwap == null) break;
-    if (bestSwap) game.hold();
+    if (bestX == null) break;
     game.pieceX = bestX;
     if (!game.drop()) break;
     game.runUntilSettled();

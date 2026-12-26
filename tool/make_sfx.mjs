@@ -48,6 +48,11 @@ const notes = (list, step) => (t) => {
   const local = t - i * step;
   return (Math.sign(sine(list[i], t)) * 0.12 + sine(list[i], t) * 0.3) * Math.exp(-local * 6);
 };
+wav('combo', 0.45, notes([784, 988, 1175, 1568], 0.07));
+// Fire: a low roar with random crackles.
+wav('burn', 2.2, (t, p) =>
+  sand(0.08) * 1.4 * Math.sin(Math.PI * Math.min(1, p * 1.2)) +
+  (noise() > 0.985 ? noise() * 0.6 * (1 - p) : 0));
 wav('win', 0.9, notes([523, 659, 784, 1047], 0.16));
 wav('lose', 0.8, notes([392, 330, 262, 196], 0.18));
 wav('click', 0.06, (t, p) => sine(880, t) * 0.3 * (1 - p));

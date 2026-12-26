@@ -4,6 +4,7 @@ import 'package:kum_seli/game/pieces.dart';
 import 'package:kum_seli/game/session.dart';
 import 'package:kum_seli/main.dart';
 import 'package:kum_seli/services/storage.dart';
+import 'package:kum_seli/ui/board.dart';
 import 'package:kum_seli/ui/game_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,17 +55,11 @@ void main() {
     expect(game(tester).session.world.grainCount, 4 * kBlockSize * kBlockSize);
   });
 
-  testWidgets('hold button swaps and the drop button drops', (tester) async {
+  testWidgets('the drop button is the only control', (tester) async {
     await start(tester);
     await tester.tap(find.bySemanticsLabel('KLASİK'));
     await frames(tester, 40);
-    final first = game(tester).session.current;
-    await tester.tap(find.bySemanticsLabel('SAKLA'));
-    await frames(tester, 3);
-    expect(game(tester).session.held, same(first));
-    await tester.tap(find.bySemanticsLabel('DEĞİŞTİR'));
-    await frames(tester, 3);
-    expect(game(tester).session.current, same(first));
+    expect(find.bySemanticsLabel('SAKLA'), findsNothing);
     await tester.tap(find.bySemanticsLabel('BIRAK'));
     await frames(tester, 5);
     expect(game(tester).session.piecesUsed, 1);
@@ -118,6 +113,31 @@ void main() {
     expect(find.bySemanticsLabel('SONRAKİ'), findsNothing);
     await frames(tester, kEndDelaySteps);
     expect(find.bySemanticsLabel('SONRAKİ'), findsOneWidget);
+  });
+
+  testWidgets('a lost game burns before offering a new one', (tester) async {
+    await start(tester);
+    await tester.tap(find.bySemanticsLabel('KLASİK'));
+    await frames(tester, 40);
+    final session = game(tester).session;
+    for (var y = kDangerRow; y < kBoardHeight; y++) {
+      for (var x = 0; x < kBoardWidth; x++) {
+        session.world.put(x, y, 1 + (x ~/ kBlockSize) % 2);
+      }
+    }
+    session.current = const Piece(1, 3);
+    await tester.tap(find.bySemanticsLabel('BIRAK'));
+    for (var i = 0; i < 600 && session.status == GameStatus.playing; i++) {
+      await frames(tester, 1);
+    }
+    expect(session.status, GameStatus.lost);
+    await frames(tester, 60);
+    expect(find.bySemanticsLabel('YENİDEN OYNA'), findsNothing);
+    await frames(tester, kBurnSteps);
+    await tester.tap(find.bySemanticsLabel('YENİDEN OYNA'));
+    await frames(tester, 40);
+    expect(game(tester).session.status, GameStatus.playing);
+    expect(game(tester).session.piecesUsed, 0);
   });
 
   testWidgets('screens fit a small phone without overflow', (tester) async {

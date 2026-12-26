@@ -30,9 +30,17 @@ const List<(int, int, bool, String)> kClassicStages = [
   // score, colours, mixed pieces, announcement
   (1000, 5, false, 'YENİ RENK: MOR'),
   (2500, 5, true, 'KARIŞIK BLOKLAR'),
-  (5000, 6, true, 'YENİ RENK: BEYAZ'),
-  (8000, 7, true, 'YENİ RENK: TURUNCU'),
 ];
+
+/// The cheer for a run of [combo] explosions, or null for a single one.
+String? praiseFor(int combo) => switch (combo) {
+      < 2 => null,
+      2 => 'GÜZEL!',
+      3 => 'HARİKA!',
+      4 => 'MUHTEŞEM!',
+      5 => 'İNANILMAZ!',
+      _ => 'EFSANE!',
+    };
 
 /// Things that happened during an update, consumed by sound and effects.
 sealed class GameEvent {
@@ -98,16 +106,16 @@ class GameSession {
   late List<Piece> upcoming;
   int pieceX = 0;
 
-  /// The piece put aside to be used later, if any.
-  Piece? held;
-
   GameStatus status = GameStatus.playing;
   int score = 0;
   int clears = 0;
   int collected = 0;
   int piecesUsed = 0;
+  /// Explosions in a row. Chain reactions add to it, and so does every
+  /// following piece that explodes something; a piece that does not, ends it.
   int combo = 0;
   int bestCombo = 0;
+  bool _explodedSinceDrop = false;
 
   /// Steps left to aim before the piece drops by itself; 0 = no limit.
   int aimLeft = 0;
@@ -159,25 +167,6 @@ class GameSession {
 
   void moveBy(int dx) => moveTo(pieceX + dx);
 
-  bool get canHold => status == GameStatus.playing && flashing.isEmpty;
-
-  /// Puts the aimed piece aside, or swaps it with the one already there.
-  /// The aim timer keeps running, so this cannot be used to stall.
-  bool hold() {
-    if (!canHold) return false;
-    final centre = pieceX + current.widthInGrains ~/ 2;
-    final stored = held;
-    held = current;
-    if (stored == null) {
-      current = upcoming.first;
-      upcoming = [...upcoming.skip(1), _bag.next()];
-    } else {
-      current = stored;
-    }
-    moveTo(centre - current.widthInGrains ~/ 2);
-    return true;
-  }
-
   /// True when the drop zone under the aimed piece is free.
   bool get canDrop {
     if (status != GameStatus.playing || flashing.isNotEmpty) return false;
@@ -213,7 +202,7 @@ class GameSession {
       }
     }
     piecesUsed++;
-    combo = 0;
+    _explodedSinceDrop = false;
     _settled = false;
     _events.add(const DropEvent());
 
@@ -285,7 +274,10 @@ class GameSession {
         return;
       }
     }
-    if (_settled) _checkEnd();
+    if (_settled) {
+      if (!_explodedSinceDrop) combo = 0;
+      _checkEnd();
+    }
   }
 
   void _explode() {
@@ -293,6 +285,7 @@ class GameSession {
     flashing = const [];
     _settled = false;
     combo++;
+    _explodedSinceDrop = true;
     bestCombo = max(bestCombo, combo);
     clears++;
     final points = grains.length * combo ~/ 16;
@@ -348,7 +341,7 @@ class GameSession {
     var blocks = 0;
     for (final row in level?.layout ?? const <String>[]) {
       for (final ch in row.split('')) {
-        if ('rbgypwo'.contains(ch)) blocks++;
+        if ('rbgyp'.contains(ch)) blocks++;
       }
     }
     return blocks * kBlockSize * kBlockSize;
@@ -394,7 +387,6 @@ class GameSession {
       ..current = current
       ..upcoming = List.of(upcoming)
       ..pieceX = pieceX
-      ..held = held
       ..colorCount = colorCount
       ..mixed = mixed
       ..stage = stage
@@ -406,7 +398,8 @@ class GameSession {
       ..combo = combo
       ..flashing = List.of(flashing)
       ..flashLeft = flashLeft
-      .._settled = _settled;
+      .._settled = _settled
+      .._explodedSinceDrop = _explodedSinceDrop;
     return copy;
   }
 }

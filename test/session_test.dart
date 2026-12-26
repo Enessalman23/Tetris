@@ -26,22 +26,6 @@ void main() {
     expect({for (var i = 0; i < 100; i++) bag.next().rotation}, {0, 1, 2, 3});
   });
 
-  test('hold puts a piece aside and swaps it back later', () {
-    final game = GameSession(seed: 3);
-    final first = game.current;
-    final second = game.upcoming.first;
-    expect(game.hold(), isTrue);
-    expect(game.held, same(first));
-    expect(game.current, same(second));
-    expect(game.upcoming, hasLength(3));
-    final shown = List.of(game.upcoming);
-    game.hold();
-    expect(game.current, same(first));
-    expect(game.held, same(second));
-    expect(game.upcoming, shown);
-    expect(game.piecesUsed, 0);
-  });
-
   test('dropping turns the block into sand grains at once', () {
     final game = GameSession(seed: 3);
     expect(game.drop(), isTrue);
@@ -49,19 +33,11 @@ void main() {
     expect(game.piecesUsed, 1);
   });
 
-  test('the piece cannot leave the board, even after a swap', () {
+  test('the piece cannot leave the board', () {
     final game = GameSession(seed: 3)
       ..current = const Piece(0, 1) // I, lying flat
       ..moveTo(999);
     expect(game.pieceX, kBoardWidth - 4 * kBlockSize);
-    game
-      ..held = const Piece(0, 1, 1) // I, standing
-      ..hold()
-      ..moveTo(999);
-    expect(game.pieceX, kBoardWidth - kBlockSize);
-    game.hold();
-    expect(game.pieceX + game.current.widthInGrains,
-        lessThanOrEqualTo(kBoardWidth));
     game.moveTo(-50);
     expect(game.pieceX, 0);
   });
@@ -102,23 +78,23 @@ void main() {
 
   test('a mixed piece pours two colours', () {
     final game = GameSession(seed: 2)
-      ..current = const Piece(0, 1, 1, 6)
+      ..current = const Piece(0, 1, 1, 5)
       ..drop();
     int count(int color) => game.world.cells.where((c) => c == color).length;
     expect(count(1), 2 * kBlockSize * kBlockSize);
-    expect(count(6), 2 * kBlockSize * kBlockSize);
+    expect(count(5), 2 * kBlockSize * kBlockSize);
   });
 
   test('mixed pieces only appear once unlocked, with two different colours', () {
     final plain = PieceBag(1, 4);
     expect(List.generate(100, (_) => plain.next()).any((p) => p.isMixed),
         isFalse);
-    final bag = PieceBag(1, 7, mixed: true);
+    final bag = PieceBag(1, 5, mixed: true);
     final mixed = List.generate(200, (_) => bag.next()).where((p) => p.isMixed);
     expect(mixed, isNotEmpty);
     for (final p in mixed) {
       expect(p.second, isNot(p.color));
-      expect(p.second, inInclusiveRange(1, 7));
+      expect(p.second, inInclusiveRange(1, 5));
     }
   });
 
@@ -132,9 +108,46 @@ void main() {
     game.drop();
     final events = game.runUntilSettled();
     expect(events.whereType<UnlockEvent>(), hasLength(kClassicStages.length));
-    expect(game.colorCount, 7);
+    expect(game.colorCount, 5);
     expect(game.mixed, isTrue);
     expect(game.upcoming.first, same(shown[1]));
+  });
+
+  /// Lays a red floor that explodes on the next drop.
+  void redFloor(GameSession game) {
+    for (var x = 0; x < kBoardWidth; x++) {
+      game.world.put(x, kBoardHeight - 1, 1);
+    }
+  }
+
+  test('explosions from pieces in a row build a combo', () {
+    final game = GameSession(seed: 4);
+    final combos = <int>[];
+    for (var turn = 0; turn < 3; turn++) {
+      redFloor(game);
+      game
+        ..current = const Piece(1, 2)
+        ..drop();
+      combos.addAll(
+        game.runUntilSettled().whereType<ExplodeEvent>().map((e) => e.combo),
+      );
+    }
+    expect(combos, [1, 2, 3]);
+
+    // A lone green block cannot span the board, so it ends the run.
+    game.world.clearAll();
+    game
+      ..current = const Piece(1, 3)
+      ..drop();
+    game.runUntilSettled();
+    expect(game.combo, 0);
+    expect(game.bestCombo, 3);
+  });
+
+  test('longer runs get louder cheers', () {
+    expect(praiseFor(1), isNull);
+    expect({for (var c = 2; c <= 6; c++) praiseFor(c)}, hasLength(5));
+    expect(praiseFor(20), praiseFor(6));
   });
 
   test('a release during an explosion drops right after it', () {

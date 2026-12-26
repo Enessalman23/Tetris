@@ -10,10 +10,10 @@ void main() {
     for (var i = 0; i < kLevels.length; i++) {
       final level = kLevels[i];
       expect(level.id, i + 1);
-      expect(level.colors, inInclusiveRange(4, 7));
+      expect(level.colors, inInclusiveRange(4, 5));
       for (final row in level.layout) {
         expect(row.length, 10, reason: 'level ${level.id}');
-        expect(RegExp(r'^[.#RBGYPWOrbgypwo]+$').hasMatch(row), isTrue);
+        expect(RegExp(r'^[.#RBGYPrbgyp]+$').hasMatch(row), isTrue);
       }
     }
   });

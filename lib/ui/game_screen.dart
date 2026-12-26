@@ -107,6 +107,7 @@ class GameScreenState extends State<GameScreen>
         Sfx.play('match');
       case ExplodeEvent():
         Sfx.play('explode');
+        if (event.combo > 1) Sfx.play('combo');
         _renderer.explode(event);
       case UnlockEvent():
         _renderer.announce(event.message);
@@ -117,7 +118,14 @@ class GameScreenState extends State<GameScreen>
 
   void _finish(bool won) {
     Sfx.play(won ? 'win' : 'lose');
-    _endDelay = kEndDelaySteps;
+    if (won) {
+      _renderer.celebrate();
+      _endDelay = kEndDelaySteps;
+    } else {
+      _renderer.burn();
+      Sfx.play('burn');
+      _endDelay = kBurnSteps + 20;
+    }
     final level = widget.level;
     if (level == null) {
       unawaited(widget.storage.saveScore(session.score));
@@ -131,12 +139,6 @@ class GameScreenState extends State<GameScreen>
     if (_paused) return;
     session.requestDrop();
     // Events are delivered by the next tick.
-    setState(() {});
-  }
-
-  void _hold() {
-    if (_paused || !session.hold()) return;
-    _renderer.refresh();
     setState(() {});
   }
 
@@ -318,32 +320,12 @@ class GameScreenState extends State<GameScreen>
 
   Widget _controls() => Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            Flexible(
-              child: GameButton(
-                label: session.held == null ? 'SAKLA' : 'DEĞİŞTİR',
-                icon: session.held == null ? 'ic_rotate' : null,
-                trailing:
-                    session.held == null ? null : PiecePreview(session.held!),
-                width: 165,
-                height: 60,
-                fontSize: 18,
-                onTap: _hold,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Flexible(
-              child: GameButton(
-                label: 'BIRAK',
-                width: 165,
-                height: 60,
-                fontSize: 22,
-                onTap: _drop,
-              ),
-            ),
-          ],
+        child: GameButton(
+          label: 'BIRAK',
+          width: 240,
+          height: 60,
+          fontSize: 24,
+          onTap: _drop,
         ),
       );
 
@@ -417,7 +399,7 @@ class GameScreenState extends State<GameScreen>
             ),
             const SizedBox(height: 8),
           ],
-          GameButton(label: 'TEKRAR', icon: 'ic_restart', onTap: _restart),
+          GameButton(label: 'YENİDEN OYNA', icon: 'ic_restart', onTap: _restart),
           const SizedBox(height: 8),
           GameButton(label: 'MENÜ', icon: 'ic_home', onTap: _leave),
         ],
