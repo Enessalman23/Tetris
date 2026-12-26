@@ -1,0 +1,66 @@
+import 'dart:math';
+
+/// Size of one block of a piece, in grains.
+const int kBlockSize = 8;
+
+/// The seven four-block shapes as (column, row) offsets for rotation 0.
+const List<List<(int, int)>> _shapes = [
+  [(0, 0), (1, 0), (2, 0), (3, 0)], // I
+  [(0, 0), (1, 0), (0, 1), (1, 1)], // O
+  [(0, 0), (1, 0), (2, 0), (1, 1)], // T
+  [(1, 0), (2, 0), (0, 1), (1, 1)], // S
+  [(0, 0), (1, 0), (1, 1), (2, 1)], // Z
+  [(0, 0), (0, 1), (1, 1), (2, 1)], // J
+  [(2, 0), (0, 1), (1, 1), (2, 1)], // L
+];
+
+int get shapeCount => _shapes.length;
+
+/// An immutable falling piece: a shape, a rotation and a sand colour.
+class Piece {
+  const Piece(this.shape, this.color, [this.rotation = 0]);
+
+  final int shape;
+  final int color;
+  final int rotation;
+
+  Piece rotated() => Piece(shape, color, (rotation + 1) % 4);
+
+  /// Block offsets for the current rotation, normalised to start at (0, 0).
+  List<(int, int)> get blocks {
+    var cells = _shapes[shape];
+    for (var r = 0; r < rotation; r++) {
+      cells = [for (final (x, y) in cells) (-y, x)];
+    }
+    final minX = cells.map((c) => c.$1).reduce(min);
+    final minY = cells.map((c) => c.$2).reduce(min);
+    return [for (final (x, y) in cells) (x - minX, y - minY)];
+  }
+
+  int get widthInGrains =>
+      (blocks.map((c) => c.$1).reduce(max) + 1) * kBlockSize;
+
+  int get heightInGrains =>
+      (blocks.map((c) => c.$2).reduce(max) + 1) * kBlockSize;
+}
+
+/// Deterministic piece sequence: the same seed gives the same game.
+class PieceBag {
+  PieceBag(int seed, this.colorCount) : _rng = Random(seed);
+
+  final int colorCount;
+  final Random _rng;
+  int _lastColor = 0;
+  int _repeat = 0;
+
+  Piece next() {
+    var color = 1 + _rng.nextInt(colorCount);
+    // Never hand out the same colour three times in a row.
+    if (color == _lastColor && _repeat >= 1) {
+      color = 1 + (color % colorCount);
+    }
+    _repeat = color == _lastColor ? _repeat + 1 : 0;
+    _lastColor = color;
+    return Piece(_rng.nextInt(shapeCount), color);
+  }
+}

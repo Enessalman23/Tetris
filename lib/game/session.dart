@@ -1,0 +1,339 @@
+import 'dart:math';
+
+import 'level.dart';
+import 'pieces.dart';
+import 'sand_world.dart';
+
+const int kBoardWidth = 80;
+const int kBoardHeight = 152;
+
+/// Rows above this line are the drop zone. Sand resting there ends the game.
+const int kDangerRow = 32;
+
+/// How long (in steps) a group flashes before it explodes.
+const int kFlashSteps = 24;
+
+/// A dig level is won when at most this many marked grains are left, so a
+/// stray speck never blocks the player.
+const int kDigTolerance = 12;
+
+enum GameStatus { playing, won, lost }
+
+/// Things that happened during an update, consumed by sound and effects.
+sealed class GameEvent {
+  const GameEvent();
+}
+
+class DropEvent extends GameEvent {
+  const DropEvent();
+}
+
+class MatchEvent extends GameEvent {
+  const MatchEvent();
+}
+
+class ExplodeEvent extends GameEvent {
+  const ExplodeEvent(this.grains, this.points, this.combo);
+  final List<ClearedGrain> grains;
+  final int points;
+  final int combo;
+}
+
+class EndEvent extends GameEvent {
+  const EndEvent(this.won);
+  final bool won;
+}
+
+/// Rules of one game on top of [SandWorld]. Runs one fixed step per [tick].
+class GameSession {
+  GameSession({this.level, int? seed})
+      : seed = seed ?? (level != null ? 7919 * level.id : 1),
+        colorCount = level?.colors ?? 4 {
+    world = SandWorld(kBoardWidth, kBoardHeight, seed: this.seed);
+    _bag = PieceBag(this.seed, colorCount);
+    _applyLayout();
+    current = _bag.next();
+    upcoming = _bag.next();
+    pieceX = (kBoardWidth - current.widthInGrains) ~/ 2;
+    _resetAimTimer();
+  }
+
+  final LevelDef? level;
+  final int seed;
+
+  /// Number of colours in play; classic mode adds a fifth as the score grows.
+  int colorCount;
+
+  late final SandWorld world;
+  late PieceBag _bag;
+  late Piece current;
+  late Piece upcoming;
+  int pieceX = 0;
+
+  GameStatus status = GameStatus.playing;
+  int score = 0;
+  int clears = 0;
+  int collected = 0;
+  int piecesUsed = 0;
+  int combo = 0;
+  int bestCombo = 0;
+
+  /// Steps left to aim before the piece drops by itself; 0 = no limit.
+  int aimLeft = 0;
+
+  /// Grains currently flashing, and the steps left before they explode.
+  List<int> flashing = const [];
+  int flashLeft = 0;
+
+  bool _settled = true;
+  int _sinceCheck = 0;
+  final List<GameEvent> _events = [];
+
+  bool get isSettled => _settled && flashing.isEmpty;
+
+  int get piecesLeft =>
+      level == null ? -1 : max(0, level!.pieces - piecesUsed);
+
+  void _applyLayout() {
+    final rows = level?.layout ?? const <String>[];
+    for (var r = 0; r < rows.length; r++) {
+      final top = kBoardHeight - (rows.length - r) * kBlockSize;
+      for (var c = 0; c < rows[r].length; c++) {
+        final ch = rows[r][c];
+        if (ch == '.') continue;
+        final stone = ch == '#';
+        final color =
+            stone ? kStone : kColorLetters.indexOf(ch.toUpperCase()) + 1;
+        final marked = !stone && ch != ch.toUpperCase();
+        for (var y = 0; y < kBlockSize; y++) {
+          for (var x = 0; x < kBlockSize; x++) {
+            world.put(c * kBlockSize + x, top + y, color, marked: marked);
+          }
+        }
+      }
+    }
+    _settled = false;
+  }
+
+  void _resetAimTimer() {
+    final secs = level?.seconds ?? max(4, 10 - score ~/ 3000);
+    aimLeft = secs * 60;
+  }
+
+  /// Moves the aimed piece so its left edge is at [x] grains.
+  void moveTo(int x) {
+    if (status != GameStatus.playing) return;
+    pieceX = x.clamp(0, kBoardWidth - current.widthInGrains);
+  }
+
+  void moveBy(int dx) => moveTo(pieceX + dx);
+
+  void rotate() {
+    if (status != GameStatus.playing) return;
+    final centre = pieceX + current.widthInGrains ~/ 2;
+    current = current.rotated();
+    moveTo(centre - current.widthInGrains ~/ 2);
+  }
+
+  /// True when the drop zone under the aimed piece is free.
+  bool get canDrop {
+    if (status != GameStatus.playing || flashing.isNotEmpty) return false;
+    if (level != null && piecesLeft == 0) return false;
+    for (final (bx, by) in current.blocks) {
+      for (var y = 0; y < kBlockSize; y++) {
+        for (var x = 0; x < kBlockSize; x++) {
+          if (world.cellAt(pieceX + bx * kBlockSize + x, by * kBlockSize + y) !=
+              kEmpty) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  /// Lets go of the aimed piece: it turns into loose sand right away.
+  bool drop() {
+    if (!canDrop) return false;
+    for (final (bx, by) in current.blocks) {
+      for (var y = 0; y < kBlockSize; y++) {
+        for (var x = 0; x < kBlockSize; x++) {
+          // Lower rows start a little faster so the block visibly crumbles.
+          world.put(
+            pieceX + bx * kBlockSize + x,
+            by * kBlockSize + y,
+            current.color,
+            speed: 8 + y ~/ 3,
+          );
+        }
+      }
+    }
+    piecesUsed++;
+    combo = 0;
+    _settled = false;
+    _events.add(const DropEvent());
+
+    current = upcoming;
+    upcoming = _bag.next();
+    moveTo(pieceX);
+    _resetAimTimer();
+    return true;
+  }
+
+  /// Advances the game by one 1/60 s step and returns what happened.
+  List<GameEvent> tick() {
+    if (status != GameStatus.playing) {
+      // Let the remaining sand finish falling behind the end screen.
+      world
+        ..step()
+        ..step();
+    } else if (flashing.isNotEmpty) {
+      if (--flashLeft <= 0) _explode();
+    } else {
+      _simulate();
+      _updateAim();
+    }
+    final out = List<GameEvent>.of(_events);
+    _events.clear();
+    return out;
+  }
+
+  void _updateAim() {
+    if (aimLeft <= 0 || flashing.isNotEmpty) return;
+    if (level != null && piecesLeft == 0) return;
+    aimLeft--;
+    if (aimLeft == 0 && !drop()) aimLeft = 30;
+  }
+
+  void _simulate() {
+    if (_settled) return;
+    // Two sand steps per frame keep the fall snappy.
+    final a = world.step();
+    final b = world.step();
+    _settled = !a && !b;
+    if (++_sinceCheck >= 4 || _settled) {
+      _sinceCheck = 0;
+      final spans = world.findSpans();
+      if (spans.isNotEmpty) {
+        flashing = spans;
+        flashLeft = kFlashSteps;
+        _events.add(const MatchEvent());
+        return;
+      }
+    }
+    if (_settled) _checkEnd();
+  }
+
+  void _explode() {
+    final grains = world.explode(flashing);
+    flashing = const [];
+    _settled = false;
+    combo++;
+    bestCombo = max(bestCombo, combo);
+    clears++;
+    final points = grains.length * combo ~/ 4;
+    score += points;
+    if (level?.goal == GoalType.collect) {
+      collected += grains.where((g) => g.color == level!.color).length;
+    }
+    _events.add(ExplodeEvent(grains, points, combo));
+
+    if (level == null && colorCount == 4 && score >= 4000) {
+      // Classic mode gets harder: a fifth colour joins.
+      colorCount = 5;
+      _bag = PieceBag(seed + piecesUsed, colorCount);
+      upcoming = _bag.next();
+    }
+    if (goalReached) _finish(true);
+  }
+
+  bool get goalReached {
+    final l = level;
+    if (l == null) return false;
+    return switch (l.goal) {
+      GoalType.clears => clears >= l.amount,
+      GoalType.score => score >= l.amount,
+      GoalType.collect => collected >= l.amount,
+      GoalType.dig => world.targetCount <= kDigTolerance,
+    };
+  }
+
+  /// Progress towards the level goal as (done, needed).
+  (int, int) get progress {
+    final l = level!;
+    return switch (l.goal) {
+      GoalType.clears => (min(clears, l.amount), l.amount),
+      GoalType.score => (min(score, l.amount), l.amount),
+      GoalType.collect => (min(collected, l.amount), l.amount),
+      GoalType.dig => (
+          world.targetCount <= kDigTolerance
+              ? _targetTotal
+              : _targetTotal - world.targetCount,
+          _targetTotal,
+        ),
+    };
+  }
+
+  late final int _targetTotal = () {
+    var blocks = 0;
+    for (final row in level?.layout ?? const <String>[]) {
+      for (final ch in row.split('')) {
+        if ('rbgyp'.contains(ch)) blocks++;
+      }
+    }
+    return blocks * kBlockSize * kBlockSize;
+  }();
+
+  void _checkEnd() {
+    if (world.topSandRow < kDangerRow) {
+      _finish(false);
+    } else if (level != null && piecesLeft == 0) {
+      _finish(false);
+    }
+  }
+
+  void _finish(bool won) {
+    if (status != GameStatus.playing) return;
+    status = won ? GameStatus.won : GameStatus.lost;
+    _events.add(EndEvent(won));
+  }
+
+  /// Runs until the board is at rest and nothing is flashing (for tests/bot).
+  List<GameEvent> runUntilSettled({int maxTicks = 3000}) {
+    final events = <GameEvent>[..._events];
+    _events.clear();
+    for (var i = 0; i < maxTicks; i++) {
+      if (status != GameStatus.playing || isSettled) break;
+      if (flashing.isNotEmpty) {
+        if (--flashLeft <= 0) _explode();
+      } else {
+        _simulate();
+      }
+      events.addAll(_events);
+      _events.clear();
+    }
+    return events;
+  }
+
+  /// A detached copy used to try moves without touching this game.
+  GameSession fork() {
+    final copy = GameSession(level: level, seed: seed);
+    copy.world.clearAll();
+    copy.world.copyFrom(world);
+    copy
+      ..current = current
+      ..upcoming = upcoming
+      ..pieceX = pieceX
+      ..colorCount = colorCount
+      ..status = status
+      ..score = score
+      ..clears = clears
+      ..collected = collected
+      ..piecesUsed = piecesUsed
+      ..combo = combo
+      ..flashing = List.of(flashing)
+      ..flashLeft = flashLeft
+      .._settled = _settled;
+    return copy;
+  }
+}

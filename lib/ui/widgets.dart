@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+
+import '../services/sfx.dart';
+
+const Color kGold = Color(0xFFFFD76A);
+const Color kInk = Color(0xFF2A1610);
+const Color kPanelFill = Color(0xF02B1A24);
+
+/// Colours of sand, indexed by colour number.
+const List<Color> kSandColors = [
+  Color(0x00000000),
+  Color(0xFFE8494F),
+  Color(0xFF3E86F5),
+  Color(0xFF45C65A),
+  Color(0xFFF7C63D),
+  Color(0xFFB05CF0),
+];
+
+/// A PixelLab image scaled up without blurring.
+class Art extends StatelessWidget {
+  const Art(this.name, {super.key, this.width, this.height, this.fit});
+
+  final String name;
+  final double? width;
+  final double? height;
+  final BoxFit? fit;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/images/$name.png',
+        width: width,
+        height: height,
+        fit: fit ?? BoxFit.contain,
+        filterQuality: FilterQuality.none,
+        excludeFromSemantics: true,
+      );
+}
+
+/// Full-screen artwork with the screen content on top.
+class Background extends StatelessWidget {
+  const Background(this.name, {super.key, required this.child, this.dim = 0});
+
+  final String name;
+  final Widget child;
+  final double dim;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Art(name, fit: BoxFit.cover),
+          if (dim > 0) ColoredBox(color: Color.fromRGBO(10, 6, 16, dim)),
+          SafeArea(child: child),
+        ],
+      );
+}
+
+/// Text with a dark outline so it reads on any background.
+class OutlineText extends StatelessWidget {
+  const OutlineText(
+    this.text, {
+    super.key,
+    this.size = 20,
+    this.color = Colors.white,
+    this.align = TextAlign.center,
+  });
+
+  final String text;
+  final double size;
+  final Color color;
+  final TextAlign align;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontFamily: 'Pixel',
+      // Jersey 10 draws small for its point size.
+      fontSize: size * 1.25,
+      height: 1.0,
+    );
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            text,
+            textAlign: align,
+            style: style.copyWith(
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = size / 5
+                ..strokeJoin = StrokeJoin.round
+                ..color = kInk,
+            ),
+          ),
+        ),
+        Text(text, textAlign: align, style: style.copyWith(color: color)),
+      ],
+    );
+  }
+}
+
+/// Sandstone button drawn from the PixelLab frame.
+class GameButton extends StatefulWidget {
+  const GameButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.width = 260,
+    this.height = 68,
+    this.fontSize = 22,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final String? icon;
+  final double width;
+  final double height;
+  final double fontSize;
+
+  @override
+  State<GameButton> createState() => _GameButtonState();
+}
+
+class _GameButtonState extends State<GameButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: widget.label,
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                Sfx.play('click');
+                widget.onTap!();
+              },
+        child: AnimatedScale(
+          scale: _down ? 0.94 : 1,
+          duration: const Duration(milliseconds: 70),
+          child: Opacity(
+            opacity: widget.onTap == null ? 0.45 : 1,
+            child: Container(
+              width: widget.width,
+              height: widget.height,
+              decoration: const BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage('assets/images/button.png'),
+                  centerSlice: Rect.fromLTRB(24, 24, 195, 69),
+                  filterQuality: FilterQuality.none,
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.icon != null) ...[
+                      Art(widget.icon!, width: 30, height: 30),
+                      const SizedBox(width: 8),
+                    ],
+                    OutlineText(widget.label, size: widget.fontSize),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small square button that only shows an icon.
+class IconArtButton extends StatelessWidget {
+  const IconArtButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = 48,
+    this.faded = false,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+  final double size;
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Sfx.play('click');
+            onTap();
+          },
+          child: Container(
+            width: size,
+            height: size,
+            padding: EdgeInsets.all(size * 0.17),
+            decoration: BoxDecoration(
+              color: kPanelFill,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFB8863B), width: 2),
+            ),
+            child: Opacity(opacity: faded ? 0.3 : 1, child: Art(icon)),
+          ),
+        ),
+      );
+}
+
+/// Dialog panel with the carved PixelLab frame.
+class GamePanel extends StatelessWidget {
+  const GamePanel({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Material(
+          type: MaterialType.transparency,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Stack(
+                children: [
+                  const Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: ColoredBox(color: kPanelFill),
+                    ),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    decoration: const BoxDecoration(
+                      image: DecorationImage(
+                        image: AssetImage('assets/images/panel.png'),
+                        centerSlice: Rect.fromLTRB(32, 32, 216, 214),
+                        filterQuality: FilterQuality.none,
+                      ),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(30, 34, 30, 30),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: children,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
