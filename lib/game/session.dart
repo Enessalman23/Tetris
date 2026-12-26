@@ -25,12 +25,36 @@ const int kDigTolerance = 48;
 
 enum GameStatus { playing, won, lost }
 
-/// Classic mode unlocks something new at each of these scores.
-const List<(int, int, bool, String)> kClassicStages = [
-  // score, colours, mixed pieces, announcement
-  (1000, 5, false, 'YENİ RENK: MOR'),
-  (2500, 5, true, 'KARIŞIK BLOKLAR'),
+/// Something classic mode unlocks when the score gets there.
+class ClassicStage {
+  const ClassicStage(this.score, this.message, {this.colors, this.special,
+      this.mixed = false});
+  final int score;
+  final String message;
+  final int? colors;
+  final Special? special;
+  final bool mixed;
+}
+
+const List<ClassicStage> kClassicStages = [
+  ClassicStage(300, 'YENİ: BOMBA', special: Special.bomb),
+  ClassicStage(700, 'YENİ: SU', special: Special.water),
+  ClassicStage(1000, 'YENİ RENK: MOR', colors: 5),
+  ClassicStage(1500, 'YENİ: GÖKKUŞAĞI', special: Special.rainbow),
+  ClassicStage(2500, 'KARIŞIK BLOKLAR', mixed: true),
 ];
+
+/// Side of a bomb, and how far its blast reaches, in grains.
+const int kBombSize = 2 * kBlockSize;
+const int kBombRadius = 44;
+
+/// A bomb on its way down. It is solid until it hits something.
+class FallingBomb {
+  FallingBomb(this.x);
+  final int x;
+  int y = 0;
+  double speed = 2;
+}
 
 /// The cheer for a run of [combo] explosions, or null for a single one.
 String? praiseFor(int combo) => switch (combo) {
@@ -48,7 +72,20 @@ sealed class GameEvent {
 }
 
 class DropEvent extends GameEvent {
-  const DropEvent();
+  const DropEvent([this.color = 1]);
+
+  /// Colour number of the piece that was let go.
+  final int color;
+}
+
+class BombEvent extends GameEvent {
+  const BombEvent(this.grains, this.x, this.y, this.points);
+  final List<ClearedGrain> grains;
+
+  /// Centre of the blast, in grains.
+  final int x;
+  final int y;
+  final int points;
 }
 
 class MatchEvent extends GameEvent {
@@ -78,10 +115,13 @@ class GameSession {
       : seed = seed ?? (level != null ? 7919 * level.id : 1),
         colorCount = level?.colors ?? 4 {
     world = SandWorld(kBoardWidth, kBoardHeight, seed: this.seed);
-    _bag = PieceBag(this.seed, colorCount, mixed: mixed);
+    specials = List.of(level?.specials ?? const []);
+    _bag = _newBag(this.seed);
     _applyLayout();
     current = _bag.next();
     upcoming = [for (var i = 0; i < kPreviewCount; i++) _bag.next()];
+    final intro = level?.intro;
+    if (intro != null) upcoming[0] = Piece.special(intro);
     pieceX = (kBoardWidth - current.widthInGrains) ~/ 2;
     _resetAimTimer();
   }
@@ -97,6 +137,25 @@ class GameSession {
 
   /// How many classic stages have been unlocked.
   int stage = 0;
+
+  /// Special pieces that can be dealt.
+  late List<Special> specials;
+
+  /// A newly unlocked special, waiting to be dealt next.
+  Special? _gift;
+
+  /// The bomb currently falling, if any.
+  FallingBomb? bomb;
+
+  PieceBag _newBag(int bagSeed) =>
+      PieceBag(bagSeed, colorCount, mixed: mixed, specials: specials);
+
+  Piece _deal() {
+    final gift = _gift;
+    if (gift == null) return _bag.next();
+    _gift = null;
+    return Piece.special(gift);
+  }
 
   late final SandWorld world;
   late PieceBag _bag;
@@ -169,7 +228,9 @@ class GameSession {
 
   /// True when the drop zone under the aimed piece is free.
   bool get canDrop {
-    if (status != GameStatus.playing || flashing.isNotEmpty) return false;
+    if (status != GameStatus.playing || flashing.isNotEmpty || bomb != null) {
+      return false;
+    }
     if (level != null && piecesLeft == 0) return false;
     for (final (bx, by) in current.blocks) {
       for (var y = 0; y < kBlockSize; y++) {
@@ -184,10 +245,29 @@ class GameSession {
     return true;
   }
 
-  /// Lets go of the aimed piece: it turns into loose sand right away.
+  /// Lets go of the aimed piece: sand breaks up at once, a bomb falls whole.
   bool drop() {
     if (!canDrop) return false;
-    for (final (n, (bx, by)) in current.blocks.indexed) {
+    final color = current.color;
+    if (current.isBomb) {
+      bomb = FallingBomb(pieceX);
+    } else {
+      _pour(current);
+    }
+    piecesUsed++;
+    _explodedSinceDrop = false;
+    _settled = false;
+    _events.add(DropEvent(color));
+
+    current = upcoming.first;
+    upcoming = [...upcoming.skip(1), _deal()];
+    moveTo(pieceX);
+    _resetAimTimer();
+    return true;
+  }
+
+  void _pour(Piece piece) {
+    for (final (n, (bx, by)) in piece.blocks.indexed) {
       for (var y = 0; y < kBlockSize; y++) {
         for (var x = 0; x < kBlockSize; x++) {
           // Each grain gets its own push, so the block breaks up into a
@@ -195,22 +275,57 @@ class GameSession {
           world.put(
             pieceX + bx * kBlockSize + x,
             by * kBlockSize + y,
-            current.colorOf(n),
+            piece.colorOf(n),
             speed: 10 + ((x * 37 + y * 91 + x * y * 17) ^ piecesUsed) % 17,
           );
         }
       }
     }
-    piecesUsed++;
-    _explodedSinceDrop = false;
-    _settled = false;
-    _events.add(const DropEvent());
+  }
 
-    current = upcoming.first;
-    upcoming = [...upcoming.skip(1), _bag.next()];
-    moveTo(pieceX);
-    _resetAimTimer();
-    return true;
+  bool _bombBlocked(FallingBomb b) {
+    final below = b.y + kBombSize;
+    if (below >= kBoardHeight) return true;
+    for (var x = b.x; x < b.x + kBombSize; x++) {
+      if (world.cellAt(x, below) != kEmpty) return true;
+    }
+    return false;
+  }
+
+  void _moveBomb() {
+    final b = bomb!;
+    b.speed = min(b.speed + 0.5, 12);
+    for (var i = 0; i < b.speed; i++) {
+      if (_bombBlocked(b)) {
+        _detonate(b);
+        return;
+      }
+      b.y++;
+    }
+  }
+
+  void _detonate(FallingBomb b) {
+    bomb = null;
+    final x = b.x + kBombSize ~/ 2;
+    final y = b.y + kBombSize ~/ 2;
+    final grains = world.blast(x, y, kBombRadius);
+    final points = grains.length ~/ 32;
+    score += points;
+    // A bomb keeps a run of explosions going without adding to it.
+    if (grains.isNotEmpty) _explodedSinceDrop = true;
+    _countCollected(grains);
+    _events.add(BombEvent(grains, x, y, points));
+    _afterDestroying();
+  }
+
+  void _countCollected(List<ClearedGrain> grains) {
+    if (level?.goal != GoalType.collect) return;
+    collected += grains.where((g) => g.color == level!.color).length;
+  }
+
+  void _afterDestroying() {
+    if (level == null) _unlockStages();
+    if (goalReached) _finish(true);
   }
 
   bool _dropQueued = false;
@@ -218,7 +333,7 @@ class GameSession {
   /// What the player's release does: drop now, or right after the explosion
   /// that is playing, so the input is never lost.
   void requestDrop() {
-    if (flashing.isNotEmpty) {
+    if (flashing.isNotEmpty || bomb != null) {
       _dropQueued = true;
     } else {
       drop();
@@ -233,16 +348,14 @@ class GameSession {
         world.step();
       }
     } else if (flashing.isNotEmpty) {
-      if (--flashLeft <= 0) {
-        _explode();
-        if (_dropQueued) {
-          _dropQueued = false;
-          drop();
-        }
-      }
+      if (--flashLeft <= 0) _explode();
     } else {
       _simulate();
       _updateAim();
+    }
+    if (_dropQueued && flashing.isEmpty && bomb == null) {
+      _dropQueued = false;
+      drop();
     }
     final out = List<GameEvent>.of(_events);
     _events.clear();
@@ -250,7 +363,7 @@ class GameSession {
   }
 
   void _updateAim() {
-    if (aimLeft <= 0 || flashing.isNotEmpty) return;
+    if (aimLeft <= 0 || flashing.isNotEmpty || bomb != null) return;
     if (level != null && piecesLeft == 0) return;
     aimLeft--;
     if (aimLeft == 0 && !drop()) aimLeft = 30;
@@ -262,6 +375,11 @@ class GameSession {
     var moved = false;
     for (var i = 0; i < kSandSteps; i++) {
       if (world.step()) moved = true;
+    }
+    if (bomb != null) {
+      _moveBomb();
+      if (bomb == null) return;
+      moved = true;
     }
     _settled = !moved;
     if (++_sinceCheck >= 4 || _settled) {
@@ -290,23 +408,25 @@ class GameSession {
     clears++;
     final points = grains.length * combo ~/ 16;
     score += points;
-    if (level?.goal == GoalType.collect) {
-      collected += grains.where((g) => g.color == level!.color).length;
-    }
+    _countCollected(grains);
     _events.add(ExplodeEvent(grains, points, combo));
-
-    if (level == null) _unlockStages();
-    if (goalReached) _finish(true);
+    _afterDestroying();
   }
 
   void _unlockStages() {
-    while (stage < kClassicStages.length && score >= kClassicStages[stage].$1) {
-      final (_, colors, withMixed, message) = kClassicStages[stage++];
-      colorCount = colors;
-      mixed = withMixed;
+    while (stage < kClassicStages.length &&
+        score >= kClassicStages[stage].score) {
+      final next = kClassicStages[stage++];
+      colorCount = next.colors ?? colorCount;
+      mixed = mixed || next.mixed;
+      final special = next.special;
+      if (special != null) {
+        specials = [...specials, special];
+        _gift = special;
+      }
       // Pieces already on show stay as they are.
-      _bag = PieceBag(seed + piecesUsed + stage, colorCount, mixed: mixed);
-      _events.add(UnlockEvent(message));
+      _bag = _newBag(seed + piecesUsed + stage);
+      _events.add(UnlockEvent(next.message));
     }
   }
 
@@ -390,6 +510,8 @@ class GameSession {
       ..colorCount = colorCount
       ..mixed = mixed
       ..stage = stage
+      ..specials = specials
+      .._gift = _gift
       ..status = status
       ..score = score
       ..clears = clears

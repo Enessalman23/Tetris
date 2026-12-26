@@ -5,6 +5,8 @@ import 'package:flutter/scheduler.dart';
 
 import '../game/level.dart';
 import '../game/levels.dart';
+import '../game/pieces.dart';
+import '../game/sand_world.dart';
 import '../game/session.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
@@ -55,7 +57,7 @@ class GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_renderer.loadStoneTexture());
+    unawaited(_renderer.loadTextures());
     _ticker.start();
   }
 
@@ -102,7 +104,10 @@ class GameScreenState extends State<GameScreen>
   void _handle(GameEvent event) {
     switch (event) {
       case DropEvent():
-        Sfx.play('drop');
+        Sfx.play(event.color == kWater ? 'splash' : 'drop');
+      case BombEvent():
+        Sfx.play('boom');
+        _renderer.boom(event);
       case MatchEvent():
         Sfx.play('match');
       case ExplodeEvent():
@@ -285,7 +290,10 @@ class GameScreenState extends State<GameScreen>
                       _timer(),
                       if (widget.level?.hint != null &&
                           session.piecesUsed == 0)
-                        _hint(widget.level!.hint!),
+                        _hint(widget.level!.hint!)
+                      else if (session.status == GameStatus.playing &&
+                          _specialHint != null)
+                        _hint(_specialHint!),
                     ],
                   );
                 },
@@ -310,6 +318,14 @@ class GameScreenState extends State<GameScreen>
       ),
     );
   }
+
+  /// Says what the aimed piece does, when it is a special one.
+  String? get _specialHint => switch (session.current.color) {
+        kBomb => 'BOMBA: düştüğü yeri uçurur',
+        kWater => 'SU: kumu düzleştirir, sonra uçar',
+        kRainbow => 'GÖKKUŞAĞI: her renkle eşleşir',
+        _ => null,
+      };
 
   Widget _hint(String text) => Positioned(
         left: 16,

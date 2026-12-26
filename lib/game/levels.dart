@@ -64,6 +64,7 @@ const List<LevelDef> kLevels = [
     amount: 3,
     pieces: 30,
     layout: ['GG......GG', 'YYYY..BBBB'],
+    hint: 'Yeni: BOMBA! Düştüğü yeri uçurur.',
   ),
   LevelDef(
     id: 7,
@@ -117,6 +118,7 @@ const List<LevelDef> kLevels = [
     amount: 3,
     pieces: 34,
     layout: ['..#....#..', '..#....#..'],
+    hint: 'Yeni: SU! Kumu düzleştirir.',
   ),
   LevelDef(
     id: 13,
@@ -166,6 +168,7 @@ const List<LevelDef> kLevels = [
     amount: 600,
     pieces: 38,
     layout: ['####..####', '..........', '..........'],
+    hint: 'Yeni: GÖKKUŞAĞI! Her renkle eşleşir.',
   ),
   LevelDef(
     id: 19,
@@ -284,9 +287,9 @@ const List<LevelDef> kLevels = [
     goal: GoalType.dig,
     colors: 5,
     mixed: true,
-    pieces: 50,
+    pieces: 60,
     seconds: 9,
-    layout: ['...#..#...', 'ppGG..GGpp'],
+    layout: ['...#..#...', 'pGGG..GGGp'],
   ),
 
   // Chapter 4: everything at once.

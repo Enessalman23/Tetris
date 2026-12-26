@@ -56,3 +56,12 @@ wav('burn', 2.2, (t, p) =>
 wav('win', 0.9, notes([523, 659, 784, 1047], 0.16));
 wav('lose', 0.8, notes([392, 330, 262, 196], 0.18));
 wav('click', 0.06, (t, p) => sine(880, t) * 0.3 * (1 - p));
+// Bomb: a sharp crack and a deep, long rumble.
+wav('boom', 0.9, (t, p) =>
+  noise() * 0.7 * Math.exp(-t * 30) +
+  sand(0.12) * 1.3 * (1 - p) ** 2 +
+  sine(75 - 40 * p, t) * 0.8 * (1 - p) ** 2);
+// Water: a soft splash with a few bubbles.
+wav('splash', 0.5, (t, p) =>
+  sand(0.7) * 0.3 * (1 - p) ** 2 +
+  sine(380 + 500 * ((t * 11) % 1), t) * 0.22 * (1 - p) * Math.abs(sine(5.5, t)));

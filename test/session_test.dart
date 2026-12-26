@@ -108,6 +108,7 @@ void main() {
     game.drop();
     final events = game.runUntilSettled();
     expect(events.whereType<UnlockEvent>(), hasLength(kClassicStages.length));
+    expect(game.specials, Special.values);
     expect(game.colorCount, 5);
     expect(game.mixed, isTrue);
     expect(game.upcoming.first, same(shown[1]));

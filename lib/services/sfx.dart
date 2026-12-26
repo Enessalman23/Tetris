@@ -16,7 +16,7 @@ class Sfx {
         AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers)
             .build(),
       );
-      for (final name in ['click', 'drop', 'match', 'explode', 'combo', 'burn', 'win', 'lose']) {
+      for (final name in ['click', 'drop', 'match', 'explode', 'combo', 'burn', 'boom', 'splash', 'win', 'lose']) {
         final player = AudioPlayer();
         await player.setPlayerMode(PlayerMode.lowLatency);
         await player.setReleaseMode(ReleaseMode.stop);
@@ -35,6 +35,7 @@ class Sfx {
     if (player == null) return;
     unawaited(_restart(player));
     if (name == 'explode') unawaited(HapticFeedback.mediumImpact());
+    if (name == 'boom') unawaited(HapticFeedback.heavyImpact());
     if (name == 'drop') unawaited(HapticFeedback.selectionClick());
   }
 

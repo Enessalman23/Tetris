@@ -4,6 +4,12 @@ import 'dart:typed_data';
 /// Cell values stored in [SandWorld.cells].
 const int kEmpty = 0;
 const int kColorCount = 5;
+
+/// Sand that counts as every colour when rows are matched.
+const int kRainbow = 6;
+
+/// A liquid: it levels out, washes sand slopes flat and soaks away.
+const int kWater = 7;
 const int kStone = 255;
 
 /// A single grain that left the board because its colour spanned a row.
@@ -26,6 +32,8 @@ class SandWorld {
         shade = Uint8List(width * height),
         target = Uint8List(width * height),
         velocity = Uint8List(width * height),
+        waterLife = Uint16List(width * height),
+        _claimed = Uint32List(width * height),
         _stamp = Uint32List(width * height),
         _visited = Uint32List(width * height),
         _queue = Int32List(width * height),
@@ -59,6 +67,10 @@ class SandWorld {
   final Uint8List target;
   final Uint8List velocity;
 
+  /// Steps a water drop has left before it soaks away.
+  final Uint16List waterLife;
+
+  final Uint32List _claimed;
   final Uint32List _stamp;
   final Uint32List _visited;
   final Int32List _queue;
@@ -91,7 +103,10 @@ class SandWorld {
 
   int cellAt(int x, int y) => cells[index(x, y)];
 
-  static bool isSand(int value) => value >= 1 && value <= kColorCount;
+  static bool isSand(int value) => value >= 1 && value <= kRainbow;
+
+  /// Sand can move into empty cells and sink through water.
+  static bool _yields(int value) => value == kEmpty || value == kWater;
 
   /// Places one grain. Used by piece drops and level presets.
   void put(int x, int y, int color, {bool marked = false, int speed = 0}) {
@@ -100,6 +115,7 @@ class SandWorld {
     shade[i] = _rng.nextInt(8);
     target[i] = marked ? 1 : 0;
     velocity[i] = speed;
+    if (color == kWater) waterLife[i] = 420 + _rng.nextInt(380);
     _wake(x, y);
   }
 
@@ -147,12 +163,95 @@ class SandWorld {
     shade[to] = shade[from];
     target[to] = target[from];
     velocity[to] = speed;
+    waterLife[to] = waterLife[from];
     _stamp[to] = _tick;
     cells[from] = kEmpty;
     target[from] = 0;
     velocity[from] = 0;
     _wake(from % width, from ~/ width);
     _wake(to % width, to ~/ width);
+  }
+
+  /// Moves a grain into an empty cell, or trades places with water.
+  void _slide(int from, int to, int speed) {
+    if (cells[to] != kWater) {
+      _move(from, to, speed);
+      return;
+    }
+    final life = waterLife[to];
+    final tone = shade[to];
+    cells[to] = cells[from];
+    shade[to] = shade[from];
+    target[to] = target[from];
+    velocity[to] = min(speed, 8);
+    _stamp[to] = _tick;
+    cells[from] = kWater;
+    shade[from] = tone;
+    target[from] = 0;
+    velocity[from] = 0;
+    waterLife[from] = life;
+    _stamp[from] = _tick;
+    _wake(from % width, from ~/ width);
+    _wake(to % width, to ~/ width);
+  }
+
+  void _stepWater(int i, int x, int y) {
+    // Water never sleeps: it keeps moving and then soaks away.
+    _wake(x, y);
+    if (waterLife[i] <= 1) {
+      remove(x, y);
+      return;
+    }
+    waterLife[i]--;
+    final w = width;
+    final below = y < height - 1;
+    if (below && cells[i + w] == kEmpty) {
+      final speed = min(velocity[i] + gravity, maxVelocity);
+      var to = i;
+      for (var s = 0; s <= speed >> 3 && to + w < cells.length; s++) {
+        if (cells[to + w] != kEmpty) break;
+        to += w;
+      }
+      _move(i, to, speed);
+      return;
+    }
+    final first = _rng.nextBool() ? -1 : 1;
+    for (final d in [first, -first]) {
+      if (!below || x + d < 0 || x + d >= w) continue;
+      if (cells[i + w + d] == kEmpty && cells[i + d] != kStone) {
+        _move(i, i + w + d, 4);
+        return;
+      }
+    }
+    for (final d in [first, -first]) {
+      var reach = 0;
+      for (var k = 1; k <= 6; k++) {
+        if (x + d * k < 0 || x + d * k >= w) break;
+        if (cells[i + d * k] != kEmpty) break;
+        reach = k;
+      }
+      if (reach > 0) {
+        _move(i, i + d * reach, 0);
+        return;
+      }
+    }
+    velocity[i] = 0;
+  }
+
+  /// How far a surface grain can run sideways before dropping, or 0. Wet sand
+  /// runs further, so water washes heaps flat.
+  int _flowDistance(int i, int x, int d, bool wet) {
+    final w = width;
+    for (var reach = wet ? 5 : 2; reach >= 2; reach--) {
+      final nx = x + d * reach;
+      if (nx < 0 || nx >= w || !_yields(cells[i + w + d * reach])) continue;
+      var clear = true;
+      for (var k = 1; k <= reach && clear; k++) {
+        clear = _yields(cells[i + d * k]);
+      }
+      if (clear) return reach;
+    }
+    return 0;
   }
 
   /// Advances the simulation by one step.
@@ -180,6 +279,11 @@ class SandWorld {
         final i = row + x;
         final c = cells[i];
         if (c == kEmpty || c == kStone || _stamp[i] == _tick) continue;
+        if (c == kWater) {
+          _stepWater(i, x, y);
+          active = true;
+          continue;
+        }
         if (y == height - 1) {
           velocity[i] = 0;
           continue;
@@ -199,6 +303,13 @@ class SandWorld {
           active = true;
           continue;
         }
+        if (cells[i + w] == kWater) {
+          // Sand sinks through water, more slowly than through air.
+          active = true;
+          _wake(x, y);
+          if (_rng.nextBool()) _slide(i, i + w, 8);
+          continue;
+        }
 
         // Blocked below. Try the two diagonals in random order.
         final first = _rng.nextBool() ? -1 : 1;
@@ -206,7 +317,7 @@ class SandWorld {
         for (final d in [first, -first]) {
           final nx = x + d;
           if (nx < 0 || nx >= w) continue;
-          if (cells[i + w + d] == kEmpty && cells[i + d] != kStone) {
+          if (_yields(cells[i + w + d]) && cells[i + d] != kStone) {
             dir = d;
             break;
           }
@@ -217,26 +328,24 @@ class SandWorld {
           _wake(x, y);
           // Moving grains keep sliding; resting ones need to break loose.
           if (v > 0 || _rng.nextDouble() < slideChance) {
-            _move(i, i + w + dir, min(max(v ~/ 2, 4), maxVelocity));
+            _slide(i, i + w + dir, min(max(v ~/ 2, 4), maxVelocity));
           }
           continue;
         }
 
-        // Run along the surface towards a drop that is one cell further away.
+        // Run along the surface towards a drop that is further away.
+        final wet = (y > 0 && cells[i - w] == kWater) ||
+            (x > 0 && cells[i - 1] == kWater) ||
+            (x < w - 1 && cells[i + 1] == kWater);
         var flowed = false;
         for (final d in [first, -first]) {
-          final nx = x + 2 * d;
-          if (nx < 0 || nx >= w) continue;
-          if (cells[i + d] != kEmpty ||
-              cells[i + 2 * d] != kEmpty ||
-              cells[i + w + 2 * d] != kEmpty) {
-            continue;
-          }
+          final reach = _flowDistance(i, x, d, wet);
+          if (reach == 0) continue;
           active = true;
           flowed = true;
           _wake(x, y);
-          if (_rng.nextDouble() < flowChance) {
-            _move(i, i + w + 2 * d, min(max(v ~/ 2, 4), maxVelocity));
+          if (wet || _rng.nextDouble() < flowChance) {
+            _slide(i, i + w + d * reach, min(max(v ~/ 2, 4), maxVelocity));
           }
           break;
         }
@@ -266,49 +375,84 @@ class SandWorld {
     return n;
   }
 
+  /// True when the grain at [i] rests and can be part of a [color] group.
+  bool _matches(int i, int color) =>
+      (cells[i] == color || cells[i] == kRainbow) && velocity[i] == 0;
+
+  bool _columnHas(int x, int color) {
+    for (var i = x; i < cells.length; i += width) {
+      if (_matches(i, color)) return true;
+    }
+    return false;
+  }
+
   /// Finds every same-coloured, 8-connected group of resting grains that
-  /// reaches from the left wall to the right wall. Returns their indices.
+  /// reaches from the left wall to the right wall. Rainbow grains join any
+  /// colour. Returns the indices of the grains, each once.
   List<int> findSpans() {
-    _visit++;
     final result = <int>[];
+    final claim = ++_visit;
     final w = width;
-    for (var y = 0; y < height; y++) {
-      final start = y * w;
-      final color = cells[start];
-      if (!isSand(color) || velocity[start] != 0 || _visited[start] == _visit) {
-        continue;
-      }
-      var head = 0;
-      var tail = 0;
-      var touchesRight = false;
-      _visited[start] = _visit;
-      _queue[tail++] = start;
-      while (head < tail) {
-        final i = _queue[head++];
-        final x = i % w;
-        final cy = i ~/ w;
-        if (x == w - 1) touchesRight = true;
-        for (var dy = -1; dy <= 1; dy++) {
-          final ny = cy + dy;
-          if (ny < 0 || ny >= height) continue;
-          for (var dx = -1; dx <= 1; dx++) {
-            final nx = x + dx;
-            if (nx < 0 || nx >= w) continue;
-            final j = ny * w + nx;
-            if (_visited[j] == _visit || cells[j] != color) continue;
-            if (velocity[j] != 0) continue;
-            _visited[j] = _visit;
-            _queue[tail++] = j;
+    for (var color = 1; color <= kColorCount; color++) {
+      // Most of the time a colour is missing from one of the walls.
+      if (!_columnHas(0, color) || !_columnHas(w - 1, color)) continue;
+      final visit = ++_visit;
+      for (var start = 0; start < cells.length; start += w) {
+        if (!_matches(start, color) || _visited[start] == visit) continue;
+        var head = 0;
+        var tail = 0;
+        var touchesRight = false;
+        _visited[start] = visit;
+        _queue[tail++] = start;
+        while (head < tail) {
+          final i = _queue[head++];
+          final x = i % w;
+          final cy = i ~/ w;
+          if (x == w - 1) touchesRight = true;
+          for (var dy = -1; dy <= 1; dy++) {
+            final ny = cy + dy;
+            if (ny < 0 || ny >= height) continue;
+            for (var dx = -1; dx <= 1; dx++) {
+              final nx = x + dx;
+              if (nx < 0 || nx >= w) continue;
+              final j = ny * w + nx;
+              if (_visited[j] == visit || !_matches(j, color)) continue;
+              _visited[j] = visit;
+              _queue[tail++] = j;
+            }
           }
         }
-      }
-      if (touchesRight) {
+        if (!touchesRight) continue;
         for (var n = 0; n < tail; n++) {
-          result.add(_queue[n]);
+          final j = _queue[n];
+          if (_claimed[j] == claim) continue;
+          _claimed[j] = claim;
+          result.add(j);
         }
       }
     }
     return result;
+  }
+
+  /// Destroys everything within [radius] of a point, stones and water too.
+  /// Reports the sand that was destroyed.
+  List<ClearedGrain> blast(int cx, int cy, int radius) {
+    final out = <ClearedGrain>[];
+    for (var y = max(0, cy - radius); y <= min(height - 1, cy + radius); y++) {
+      for (var x = max(0, cx - radius); x <= min(width - 1, cx + radius); x++) {
+        final dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy > radius * radius) continue;
+        final i = index(x, y);
+        final c = cells[i];
+        if (c == kEmpty) continue;
+        if (isSand(c)) out.add(ClearedGrain(x, y, c, target[i] == 1));
+        cells[i] = kEmpty;
+        target[i] = 0;
+        velocity[i] = 0;
+      }
+    }
+    _wakeAll();
+    return out;
   }
 
   /// Removes the given grains and reports what was removed.
@@ -333,6 +477,7 @@ class SandWorld {
     shade.setAll(0, other.shade);
     target.setAll(0, other.target);
     velocity.setAll(0, other.velocity);
+    waterLife.setAll(0, other.waterLife);
     _wakeAll();
   }
 }

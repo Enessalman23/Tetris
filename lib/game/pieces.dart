@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'sand_world.dart';
+
 /// Size of one block of a piece, in grains.
 const int kBlockSize = 16;
 
@@ -16,6 +18,19 @@ const List<List<(int, int)>> _shapes = [
 
 int get shapeCount => _shapes.length;
 
+/// Colour number of a bomb piece. Bombs never turn into grains.
+const int kBomb = 8;
+
+/// The pieces that do something besides being coloured sand.
+enum Special {
+  bomb(kBomb),
+  water(kWater),
+  rainbow(kRainbow);
+
+  const Special(this.color);
+  final int color;
+}
+
 /// An immutable falling piece: a shape, the way it is turned and its colour.
 /// The player cannot turn it; pieces arrive already turned.
 class Piece {
@@ -29,6 +44,14 @@ class Piece {
   final int second;
 
   bool get isMixed => second != 0;
+
+  bool get isBomb => color == kBomb;
+
+  /// A special piece. Bombs are always the square shape.
+  factory Piece.special(Special special, [int shape = 1, int turn = 0]) =>
+      special == Special.bomb
+          ? const Piece(1, kBomb)
+          : Piece(shape, special.color, turn);
 
   /// Colour of the block at [index] in [blocks].
   int colorOf(int index) => isMixed && index >= 2 ? second : color;
@@ -53,8 +76,17 @@ class Piece {
 
 /// Deterministic piece sequence: the same seed gives the same game.
 class PieceBag {
-  PieceBag(int seed, this.colorCount, {this.mixed = false})
-      : _rng = Random(seed);
+  PieceBag(
+    int seed,
+    this.colorCount, {
+    this.mixed = false,
+    this.specials = const [],
+  }) : _rng = Random(seed);
+
+  /// Share of special pieces once any are unlocked.
+  static const double specialChance = 0.14;
+
+  final List<Special> specials;
 
   /// Share of two-colour pieces once they are unlocked.
   static const double mixedChance = 0.4;
@@ -66,6 +98,15 @@ class PieceBag {
   int _repeat = 0;
 
   Piece next() {
+    // Without specials nothing extra is drawn, so those games keep their
+    // sequences.
+    if (specials.isNotEmpty && _rng.nextDouble() < specialChance) {
+      return Piece.special(
+        specials[_rng.nextInt(specials.length)],
+        _rng.nextInt(shapeCount),
+        _rng.nextInt(4),
+      );
+    }
     var color = 1 + _rng.nextInt(colorCount);
     // Never hand out the same colour three times in a row.
     if (color == _lastColor && _repeat >= 1) {

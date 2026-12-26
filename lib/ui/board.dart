@@ -48,6 +48,7 @@ class BoardRenderer extends ChangeNotifier {
   ui.Image? image;
   Uint8List? _stone;
   int _stoneSize = 0;
+  ui.Image? _bombImage;
   final Random _rng = Random();
   bool _decoding = false;
   bool _disposed = false;
@@ -136,10 +137,20 @@ class BoardRenderer extends ChangeNotifier {
   }
   double flash = 0;
 
-  Future<void> loadStoneTexture() async {
-    final data = await rootBundle.load('assets/images/stone.png');
+  Future<ui.Image> _load(String name) async {
+    final data = await rootBundle.load('assets/images/$name.png');
     final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-    final decoded = (await codec.getNextFrame()).image;
+    return (await codec.getNextFrame()).image;
+  }
+
+  Future<void> loadTextures() async {
+    final bomb = await _load('bomb');
+    if (_disposed) {
+      bomb.dispose();
+      return;
+    }
+    _bombImage = bomb;
+    final decoded = await _load('stone');
     final bytes = await decoded.toByteData();
     _stoneSize = decoded.width;
     _stone = bytes?.buffer.asUint8List();
@@ -172,6 +183,17 @@ class BoardRenderer extends ChangeNotifier {
   }
 
   static const double _praiseRow = 118;
+
+  /// A bomb went off.
+  void boom(BombEvent event) {
+    final at = Offset(event.x.toDouble(), event.y.toDouble());
+    _fx.boom(event.grains, at);
+    shake = 18;
+    flash = 0.5;
+    _popups.add(_Popup('BOOM!', max(40, at.dy - 34),
+        size: 52, color: const Color(0xFFFF9A3D)));
+    if (event.points > 0) _popups.add(_Popup('+${event.points}', at.dy));
+  }
 
   void announce(String message) => _popups.add(_Popup(message, 190));
 
@@ -237,7 +259,11 @@ class BoardRenderer extends ChangeNotifier {
         _pixels[o + 3] = 255;
         continue;
       }
-      final color = kSandColors[cell];
+      if (cell == kWater) {
+        _waterPixel(o, x, y);
+        continue;
+      }
+      final color = sandColor(cell, (x + y + frame ~/ 2) ~/ 9);
       var k = shades[world.shade[i]];
       var white = 0.0;
       // Light falls from above: bright crests, darker undersides.
@@ -277,10 +303,30 @@ class BoardRenderer extends ChangeNotifier {
     }
   }
 
+  /// See-through blue with moving glints and a bright surface.
+  void _waterPixel(int o, int x, int y) {
+    final cells = session.world.cells;
+    final i = y * kBoardWidth + x;
+    final surface = y > 0 && cells[i - kBoardWidth] == kEmpty;
+    final glint = (x * 3 + y * 5 + frame) % 41 < 4;
+    final (r, g, b) = surface
+        ? (214, 252, 255)
+        : glint
+            ? (150, 232, 255)
+            : (64, 190, 236);
+    // The pixel format expects premultiplied alpha.
+    const alpha = 215;
+    _pixels[o] = r * alpha ~/ 255;
+    _pixels[o + 1] = g * alpha ~/ 255;
+    _pixels[o + 2] = b * alpha ~/ 255;
+    _pixels[o + 3] = alpha;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     image?.dispose();
+    _bombImage?.dispose();
     _fx.dispose();
     super.dispose();
   }
@@ -335,6 +381,9 @@ class BoardPainter extends CustomPainter {
 
     if (session.status == GameStatus.playing) _paintPiece(canvas, size, s);
 
+    final bomb = session.bomb;
+    if (bomb != null) _paintBomb(canvas, s, bomb.x, bomb.y, 1);
+
     renderer._fx.paint(canvas, s);
 
     if (renderer.flash > 0) {
@@ -386,10 +435,59 @@ class BoardPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _paintBomb(Canvas canvas, double s, int x, int y, double alpha) {
+    final image = renderer._bombImage;
+    final rect = Rect.fromLTWH(x * s, y * s, kBombSize * s, kBombSize * s);
+    if (image == null) {
+      canvas.drawOval(rect, Paint()..color = kSandColors[kBomb]);
+      return;
+    }
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      rect,
+      Paint()
+        ..filterQuality = FilterQuality.none
+        ..color = Colors.white.withValues(alpha: alpha),
+    );
+  }
+
+  /// Shows what the aimed bomb is going to destroy.
+  void _paintBlastArea(Canvas canvas, double s) {
+    final session = renderer.session;
+    final x = session.pieceX;
+    var y = 0;
+    bool free(int row) {
+      for (var dx = 0; dx < kBombSize; dx++) {
+        if (session.world.cellAt(x + dx, row) != kEmpty) return false;
+      }
+      return true;
+    }
+
+    while (y + kBombSize < kBoardHeight && free(y + kBombSize)) {
+      y++;
+    }
+    final centre = Offset((x + kBombSize / 2) * s, (y + kBombSize / 2) * s);
+    canvas
+      ..drawCircle(
+        centre,
+        kBombRadius * s,
+        Paint()..color = const Color(0x22FF8A1F),
+      )
+      ..drawCircle(
+        centre,
+        kBombRadius * s,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0x99FFB04D),
+      );
+  }
+
   void _paintPiece(Canvas canvas, Size size, double s) {
     final session = renderer.session;
     final piece = session.current;
-    final color = kSandColors[piece.color];
+    final color = sandColor(piece.color, renderer.frame ~/ 8);
     final ready = session.canDrop;
 
     // Guide showing where the sand will pour.
@@ -405,8 +503,14 @@ class BoardPainter extends CustomPainter {
 
     final alpha = ready ? 1.0 : 0.35;
     final block = kBlockSize * s;
+    if (piece.isBomb) {
+      _paintBlastArea(canvas, s);
+      _paintBomb(canvas, s, session.pieceX, 0, alpha);
+      return;
+    }
     for (final (n, (bx, by)) in piece.blocks.indexed) {
-      final blockColor = kSandColors[piece.colorOf(n)];
+      final blockColor =
+          sandColor(piece.colorOf(n), renderer.frame ~/ 8 + n * 2);
       final rect = Rect.fromLTWH(
         session.pieceX * s + bx * block,
         by * block,
@@ -465,8 +569,16 @@ class PiecePreview extends StatelessWidget {
   final Piece piece;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(38, 30), painter: _PreviewPainter(piece));
+  Widget build(BuildContext context) => piece.isBomb
+      ? const SizedBox(
+          width: 38,
+          height: 30,
+          child: Center(child: Art('bomb', width: 28, height: 28)),
+        )
+      : CustomPaint(
+          size: const Size(38, 30),
+          painter: _PreviewPainter(piece),
+        );
 }
 
 class _PreviewPainter extends CustomPainter {
@@ -482,11 +594,16 @@ class _PreviewPainter extends CustomPainter {
     final origin = Offset((size.width - w) / 2, (size.height - h) / 2);
     final paint = Paint();
     for (final (n, (x, y)) in piece.blocks.indexed) {
-      paint.color = kSandColors[piece.colorOf(n)];
-      canvas.drawRect(
-        origin + Offset(x * block, y * block) & const Size(block - 1, block - 1),
-        paint,
-      );
+      paint.color = sandColor(piece.colorOf(n), n * 2);
+      final rect = origin + Offset(x * block, y * block) &
+          const Size(block - 1, block - 1);
+      canvas.drawRect(rect, paint);
+      if (piece.colorOf(n) == kWater) {
+        canvas.drawRect(
+          Rect.fromLTWH(rect.left, rect.top, rect.width, 2),
+          Paint()..color = Colors.white,
+        );
+      }
     }
   }
 

@@ -30,6 +30,11 @@ android {
     }
 
     buildTypes {
+        // Device tests run a profile build; its own id keeps them from replacing
+        // or uninstalling the game that is already on the device.
+        getByName("profile") {
+            applicationIdSuffix = ".test"
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

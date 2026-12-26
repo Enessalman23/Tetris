@@ -133,7 +133,11 @@ class ExplosionFx {
       sumY += g.y;
     }
     final centre = Offset(sumX / grains.length, sumY / grains.length);
-    final main = kSandColors[grains.first.color];
+    final lead = grains.firstWhere(
+      (g) => g.color != kRainbow,
+      orElse: () => grains.first,
+    );
+    final main = sandColor(lead.color);
     switch (style) {
       case ExplosionStyle.blast:
         _blast(grains, power);
@@ -146,6 +150,48 @@ class ExplosionFx {
         _vortex(grains, centre, main, power);
       case ExplosionStyle.lightning:
         _lightning(grains, centre, main, power);
+    }
+  }
+
+  /// A bomb going off at [at], throwing the sand it destroyed.
+  void boom(List<ClearedGrain> grains, Offset at) {
+    const fire = Color(0xFFFF8A1F);
+    _glow(at.dx, at.dy, const Color(0xFFFFF3C4), 90, 0);
+    _glow(at.dx, at.dy, fire, 130, 3);
+    _rings
+      ..add(_Ring(at.dx, at.dy, const Color(0xFFFFD76A), 0))
+      ..add(_Ring(at.dx, at.dy, fire, 6));
+    for (var k = 0; k < 110; k++) {
+      _spark(
+        at.dx,
+        at.dy,
+        _rng.nextDouble() * pi * 2,
+        2 + _rng.nextDouble() * 6,
+        k.isEven ? fire : const Color(0xFFFFE9A0),
+        0,
+        life: 18,
+      );
+    }
+    for (final g in _sample(grains, 500)) {
+      _debrisFrom(
+        g,
+        (g.x - at.dx) * 0.13 + _spread(1),
+        (g.y - at.dy) * 0.11 - 1.5 - _rng.nextDouble() * 3,
+        0,
+      );
+    }
+    for (var k = 0; k < 16; k++) {
+      _add(_Particle(
+        _Kind.dust,
+        at.dx + _spread(36),
+        at.dy + _spread(28),
+        _spread(0.9),
+        -0.3 - _rng.nextDouble() * 0.8,
+        const Color(0xFF5A5058),
+        45 + _rng.nextInt(35),
+        14 + _rng.nextDouble() * 14,
+        3,
+      ));
     }
   }
 
@@ -217,7 +263,7 @@ class ExplosionFx {
       vx,
       vy,
       Color.lerp(
-        kSandColors[g.color],
+        sandColor(g.color, g.x ~/ 12),
         Colors.white,
         _rng.nextDouble() * 0.35,
       )!,
@@ -271,15 +317,18 @@ class ExplosionFx {
       g.y + _spread(6),
       _spread(0.6),
       -_rng.nextDouble() * 0.5,
-      Color.lerp(kSandColors[g.color], const Color(0xFF8A7A6A), 0.65)!,
+      Color.lerp(sandColor(g.color, g.x ~/ 12), const Color(0xFF8A7A6A), 0.65)!,
       50 + _rng.nextInt(30),
       10 + _rng.nextDouble() * 10,
       delay + 4,
     ));
   }
 
-  Color _hot(int color) =>
-      Color.lerp(kSandColors[color], const Color(0xFFFFF3C4), 0.6)!;
+  Color _hot(ClearedGrain g) => Color.lerp(
+        sandColor(g.color, g.x ~/ 12),
+        const Color(0xFFFFF3C4),
+        0.6,
+      )!;
 
   int _ripple(ClearedGrain g) => g.x * 10 ~/ kBoardWidth;
 
@@ -300,12 +349,12 @@ class ExplosionFx {
           g.y.toDouble(),
           _rng.nextDouble() * pi * 2,
           (2.5 + _rng.nextDouble() * 4.5) * power,
-          _hot(g.color),
+          _hot(g),
           delay,
         );
       }
       if (i % 22 == 0) {
-        _glow(g.x.toDouble(), g.y.toDouble(), kSandColors[g.color],
+        _glow(g.x.toDouble(), g.y.toDouble(), sandColor(g.color, g.x ~/ 12),
             22 + _rng.nextDouble() * 20, delay);
         _dust(g, delay);
       }
@@ -328,9 +377,9 @@ class ExplosionFx {
       );
       if (i % 30 == 0) {
         _glow(jetX + _spread(8), g.y - _rng.nextDouble() * 30,
-            kSandColors[g.color], 26, delay);
+            sandColor(g.color, g.x ~/ 12), 26, delay);
         _spark(jetX, g.y.toDouble(), -pi / 2 + _spread(0.5), 7 * power,
-            _hot(g.color), delay);
+            _hot(g), delay);
         _dust(g, delay);
       }
       i++;
@@ -353,7 +402,7 @@ class ExplosionFx {
       final delay = 4 + shell * 7;
       final color = shell.isEven
           ? main
-          : kSandColors[1 + _rng.nextInt(kSandColors.length - 1)];
+          : kSandColors[1 + _rng.nextInt(kColorCount)];
       _glow(x, y, color, 70, delay);
       for (var k = 0; k < 46; k++) {
         _spark(
@@ -387,7 +436,7 @@ class ExplosionFx {
         g.y.toDouble(),
         0,
         0,
-        kSandColors[g.color],
+        sandColor(g.color, g.x ~/ 12),
         collapse - _rng.nextInt(6),
         1.4 + _rng.nextDouble() * 1.4,
         0,

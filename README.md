@@ -13,10 +13,20 @@ Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutt
 - Kum kırmızı çizginin üstünde kalırsa oyun biter; tüm kum alev alıp yanar.
 - Patlamalar sırayla 5 farklı tarzda oynar.
 
+## Özel bloklar
+
+Sıradaki blokların arasında gelir; ek bir tuş yoktur.
+
+- **Bomba:** bütün halde düşer, değdiği yeri (taşlar dahil) uçurur. Nişan alırken patlama alanı görünür.
+- **Su:** yayılır, altındaki kum yığınını düzleştirir ve bir süre sonra uçar.
+- **Gökkuşağı kumu:** her renkle eşleşir.
+
+Challenge'da sırasıyla 6., 12. ve 18. seviyede tanıtılır.
+
 ## Modlar
 
-- **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 1.000 mor,
-  2.500 iki renkli bloklar.
+- **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 300 bomba,
+  700 su, 1.000 mor, 1.500 gökkuşağı, 2.500 iki renkli bloklar.
 - **Challenge:** 4 bölümde 40 seviye. Beşinci renk ve iki renkli bloklar 21. seviyede gelir. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
   Kalan blok sayısına göre 1-3 yıldız.
 
@@ -29,7 +39,7 @@ kayma, sert düşüşte sıçrama, hareketsiz taş engeller. Saf Dart olduğu i�
 
 ```sh
 flutter pub get
-flutter test                      # fizik, kurallar, arayüz ve 30 seviyenin kazanılabilirliği
+flutter test                      # fizik, kurallar, arayüz ve 40 seviyenin kazanılabilirliği
 flutter drive --profile --driver=test_driver/integration_test.dart \
   --target=integration_test/app_test.dart     # cihazda uçtan uca test
 flutter build apk --release
@@ -45,6 +55,6 @@ kendi imza anahtarını tanımlaman gerekir.
 
 ## Varlıklar
 
-- Görseller [PixelLab](https://pixellab.ai) ile üretildi.
+- Görseller [PixelLab](https://pixellab.ai) ile üretildi; bomba `tool/make_bomb.py` ile çizildi.
 - Ses efektleri `tool/make_sfx.mjs` ile sentezlendi.
 - Yazı tipi: Jersey 10 (SIL Open Font License, `assets/fonts/OFL.txt`).

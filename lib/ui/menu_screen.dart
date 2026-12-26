@@ -54,6 +54,7 @@ class _MenuScreenState extends State<MenuScreen>
             'Bloğu parmağınla sürükle, bırakınca kuma dönüşür.\n\n'
             'Sıradaki 3 bloğa bakıp yerini planla.\n\n'
             'Art arda patlatırsan kombo puanı katlanır.\n\n'
+            'BOMBA uçurur, SU düzleştirir, GÖKKUŞAĞI her renge uyar.\n\n'
             'Aynı renk kum sol duvardan sağ duvara ulaşınca patlar.\n\n'
             'Kum kırmızı çizgiyi geçerse oyun biter.',
             size: 16,

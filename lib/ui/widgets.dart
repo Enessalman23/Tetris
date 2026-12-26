@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../game/sand_world.dart';
 import '../services/sfx.dart';
 
 const Color kGold = Color(0xFFFFD76A);
@@ -14,7 +15,26 @@ const List<Color> kSandColors = [
   Color(0xFF45C65A),
   Color(0xFFF7C63D),
   Color(0xFFB05CF0),
+  Color(0xFFF4F0FF), // rainbow, see [sandColor]
+  Color(0xFF7DEBF2), // water
+  Color(0xFF9A8FB8), // bomb
 ];
+
+/// The hues rainbow sand cycles through.
+const List<Color> kRainbowColors = [
+  Color(0xFFFF5C6C),
+  Color(0xFFFF9E3D),
+  Color(0xFFFFE14D),
+  Color(0xFF5BE07A),
+  Color(0xFF4FC3FF),
+  Color(0xFF8E7BFF),
+  Color(0xFFFF6FD8),
+];
+
+/// The colour of a grain or block; rainbow sand changes hue with [step].
+Color sandColor(int color, [int step = 0]) => color == kRainbow
+    ? kRainbowColors[step % kRainbowColors.length]
+    : kSandColors[color];
 
 /// A PixelLab image scaled up without blurring.
 class Art extends StatelessWidget {

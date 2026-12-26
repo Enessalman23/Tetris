@@ -1,3 +1,5 @@
+import 'pieces.dart';
+
 /// What the player has to do to win a challenge level.
 enum GoalType {
   /// Explode a number of wall-to-wall colour groups.
@@ -55,6 +57,21 @@ class LevelDef {
   final List<String> layout;
 
   final String? hint;
+
+  /// Special pieces join the campaign one at a time.
+  List<Special> get specials => [
+        if (id >= 6) Special.bomb,
+        if (id >= 12) Special.water,
+        if (id >= 18) Special.rainbow,
+      ];
+
+  /// The special this level introduces; it is dealt as the second piece.
+  Special? get intro => switch (id) {
+        6 => Special.bomb,
+        12 => Special.water,
+        18 => Special.rainbow,
+        _ => null,
+      };
 
   /// Stars earned for winning after using [used] pieces.
   int starsFor(int used) {
