@@ -21,6 +21,7 @@ class LevelDef {
     this.amount = 0,
     this.color = 0,
     this.colors = 4,
+    this.mixed = false,
     this.pieces = 30,
     this.seconds = 0,
     this.layout = const [],
@@ -37,8 +38,11 @@ class LevelDef {
   /// Colour index for [GoalType.collect].
   final int color;
 
-  /// Number of sand colours in this level (4 or 5).
+  /// Number of sand colours in this level (4 to 7).
   final int colors;
+
+  /// Whether two-colour pieces can appear.
+  final bool mixed;
 
   /// How many pieces the player may drop.
   final int pieces;
@@ -47,7 +51,7 @@ class LevelDef {
   final int seconds;
 
   /// Bottom-aligned rows of 10 blocks. `.` empty, `#` stone,
-  /// `R G B Y P` sand, lower case = marked sand that must be destroyed.
+  /// `R B G Y P W O` sand, lower case = marked sand that must be destroyed.
   final List<String> layout;
 
   final String? hint;
@@ -60,7 +64,16 @@ class LevelDef {
   }
 }
 
-const List<String> kColorNames = ['', 'Kırmızı', 'Mavi', 'Yeşil', 'Sarı', 'Mor'];
+const List<String> kColorNames = [
+  '',
+  'Kırmızı',
+  'Mavi',
+  'Yeşil',
+  'Sarı',
+  'Mor',
+  'Beyaz',
+  'Turuncu',
+];
 
 /// Layout letters, in colour index order.
-const String kColorLetters = 'RBGYP';
+const String kColorLetters = 'RBGYPWO';

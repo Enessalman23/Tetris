@@ -108,6 +108,8 @@ class GameScreenState extends State<GameScreen>
       case ExplodeEvent():
         Sfx.play('explode');
         _renderer.explode(event);
+      case UnlockEvent():
+        _renderer.announce(event.message);
       case EndEvent():
         _finish(event.won);
     }
@@ -132,11 +134,10 @@ class GameScreenState extends State<GameScreen>
     setState(() {});
   }
 
-  void _rotate() {
-    if (_paused) return;
-    session.rotate();
-    Sfx.play('click');
+  void _hold() {
+    if (_paused || !session.hold()) return;
     _renderer.refresh();
+    setState(() {});
   }
 
   void _pause() {
@@ -245,7 +246,6 @@ class GameScreenState extends State<GameScreen>
     return GestureDetector(
       key: const Key('board'),
       behavior: HitTestBehavior.opaque,
-      onTap: _rotate,
       onPanStart: (_) {
         _dragGrains = session.pieceX.toDouble();
         _dragTotal = Offset.zero;
@@ -312,7 +312,7 @@ class GameScreenState extends State<GameScreen>
   Widget _hint(String text) => Positioned(
         left: 16,
         right: 16,
-        top: _grainSize * (kDangerRow + 12),
+        top: _grainSize * (kDangerRow + 24),
         child: IgnorePointer(child: OutlineText(text, size: 17)),
       );
 
@@ -323,12 +323,14 @@ class GameScreenState extends State<GameScreen>
           children: [
             Flexible(
               child: GameButton(
-                label: 'DÖNDÜR',
-                icon: 'ic_rotate',
+                label: session.held == null ? 'SAKLA' : 'DEĞİŞTİR',
+                icon: session.held == null ? 'ic_rotate' : null,
+                trailing:
+                    session.held == null ? null : PiecePreview(session.held!),
                 width: 165,
                 height: 60,
                 fontSize: 18,
-                onTap: _rotate,
+                onTap: _hold,
               ),
             ),
             const SizedBox(width: 12),

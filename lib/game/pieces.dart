@@ -1,7 +1,7 @@
 import 'dart:math';
 
 /// Size of one block of a piece, in grains.
-const int kBlockSize = 8;
+const int kBlockSize = 16;
 
 /// The seven four-block shapes as (column, row) offsets for rotation 0.
 const List<List<(int, int)>> _shapes = [
@@ -16,15 +16,22 @@ const List<List<(int, int)>> _shapes = [
 
 int get shapeCount => _shapes.length;
 
-/// An immutable falling piece: a shape, a rotation and a sand colour.
+/// An immutable falling piece: a shape, the way it is turned and its colour.
+/// The player cannot turn it; pieces arrive already turned.
 class Piece {
-  const Piece(this.shape, this.color, [this.rotation = 0]);
+  const Piece(this.shape, this.color, [this.rotation = 0, this.second = 0]);
 
   final int shape;
   final int color;
   final int rotation;
 
-  Piece rotated() => Piece(shape, color, (rotation + 1) % 4);
+  /// Colour of the last two blocks of a mixed piece, or 0 for a plain one.
+  final int second;
+
+  bool get isMixed => second != 0;
+
+  /// Colour of the block at [index] in [blocks].
+  int colorOf(int index) => isMixed && index >= 2 ? second : color;
 
   /// Block offsets for the current rotation, normalised to start at (0, 0).
   List<(int, int)> get blocks {
@@ -46,9 +53,14 @@ class Piece {
 
 /// Deterministic piece sequence: the same seed gives the same game.
 class PieceBag {
-  PieceBag(int seed, this.colorCount) : _rng = Random(seed);
+  PieceBag(int seed, this.colorCount, {this.mixed = false})
+      : _rng = Random(seed);
+
+  /// Share of two-colour pieces once they are unlocked.
+  static const double mixedChance = 0.4;
 
   final int colorCount;
+  final bool mixed;
   final Random _rng;
   int _lastColor = 0;
   int _repeat = 0;
@@ -61,6 +73,11 @@ class PieceBag {
     }
     _repeat = color == _lastColor ? _repeat + 1 : 0;
     _lastColor = color;
-    return Piece(_rng.nextInt(shapeCount), color);
+    final shape = _rng.nextInt(shapeCount);
+    final turn = _rng.nextInt(4);
+    if (!mixed || _rng.nextDouble() >= mixedChance) return Piece(shape, color, turn);
+    var second = 1 + _rng.nextInt(colorCount - 1);
+    if (second >= color) second++;
+    return Piece(shape, color, turn, second);
   }
 }

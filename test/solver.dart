@@ -1,5 +1,6 @@
 // A greedy player used to prove that every level can actually be won.
 import 'package:kum_seli/game/level.dart';
+import 'package:kum_seli/game/pieces.dart';
 import 'package:kum_seli/game/sand_world.dart';
 import 'package:kum_seli/game/session.dart';
 
@@ -17,7 +18,7 @@ double _score(GameSession before, GameSession after) {
     value += (after.collected - before.collected) * 30;
   }
   if (level.goal == GoalType.dig) {
-    value -= world.targetCount * 60;
+    value -= world.targetCount * 15;
   }
 
   // Reward wide connected groups: they are close to exploding.
@@ -48,7 +49,8 @@ double _score(GameSession before, GameSession after) {
         }
       }
     }
-    var span = (maxX - minX + 1).toDouble();
+    var span = (maxX - minX + 1) / 2;
+    size ~/= 4;
     if (minX == 0) span += 10;
     if (maxX == world.width - 1) span += 10;
     var weight = span * span * (size > 400 ? 400 : size) / 2000;
@@ -57,7 +59,7 @@ double _score(GameSession before, GameSession after) {
     value += weight;
   }
   final top = world.topSandRow;
-  value -= (world.height - top) * (world.height - top) / 4;
+  value -= (world.height - top) * (world.height - top) / 16;
   return value;
 }
 
@@ -65,31 +67,28 @@ double _score(GameSession before, GameSession after) {
 GameSession solve(GameSession game) {
   game.runUntilSettled();
   while (game.status == GameStatus.playing) {
-    GameSession? best;
     var bestValue = double.negativeInfinity;
-    var piece = game.current;
-    for (var r = 0; r < 4; r++) {
-      final max = game.world.width - piece.widthInGrains;
-      for (var x = 0; x <= max; x += 8) {
-        final trial = game.fork()
-          ..current = piece
-          ..pieceX = x;
+    bool? bestSwap;
+    var bestX = 0;
+    for (final swap in [false, true]) {
+      final option = game.fork();
+      if (swap && !option.hold()) continue;
+      final max = game.world.width - option.current.widthInGrains;
+      for (var x = 0; x <= max; x += kBlockSize) {
+        final trial = option.fork()..pieceX = x;
         if (!trial.drop()) continue;
         trial.runUntilSettled();
         final value = _score(game, trial);
         if (value > bestValue) {
           bestValue = value;
-          best = game.fork()
-            ..current = piece
-            ..pieceX = x;
+          bestSwap = swap;
+          bestX = x;
         }
       }
-      piece = piece.rotated();
     }
-    if (best == null) break;
-    game
-      ..current = best.current
-      ..pieceX = best.pieceX;
+    if (bestSwap == null) break;
+    if (bestSwap) game.hold();
+    game.pieceX = bestX;
     if (!game.drop()) break;
     game.runUntilSettled();
   }

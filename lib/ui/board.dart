@@ -8,17 +8,8 @@ import 'package:flutter/services.dart';
 import '../game/pieces.dart';
 import '../game/sand_world.dart';
 import '../game/session.dart';
+import 'explosion_fx.dart';
 import 'widgets.dart';
-
-class _Particle {
-  _Particle(this.x, this.y, this.vx, this.vy, this.color, this.life);
-  double x;
-  double y;
-  double vx;
-  double vy;
-  final int color;
-  int life;
-}
 
 class _Popup {
   _Popup(this.text, this.y);
@@ -32,9 +23,8 @@ class BoardRenderer extends ChangeNotifier {
   BoardRenderer(this.session);
 
   final GameSession session;
-  final Random _rng = Random();
   final Uint8List _pixels = Uint8List(kBoardWidth * kBoardHeight * 4);
-  final List<_Particle> _particles = [];
+  final ExplosionFx _fx = ExplosionFx();
   final List<_Popup> _popups = [];
 
   ui.Image? image;
@@ -57,47 +47,33 @@ class BoardRenderer extends ChangeNotifier {
   }
 
   void explode(ExplodeEvent event) {
+    _fx.burst(event);
     var sumY = 0;
-    for (var i = 0; i < event.grains.length; i++) {
-      final g = event.grains[i];
+    for (final g in event.grains) {
       sumY += g.y;
-      if (i % 3 != 0 || _particles.length > 700) continue;
-      _particles.add(_Particle(
-        g.x + 0.5,
-        g.y + 0.5,
-        (_rng.nextDouble() - 0.5) * 2.4,
-        -_rng.nextDouble() * 2.2 - 0.3,
-        g.color,
-        28 + _rng.nextInt(30),
-      ));
     }
-    shake = min(9, 4 + event.combo * 1.5);
-    flash = 0.35;
-    final y = event.grains.isEmpty ? 70.0 : sumY / event.grains.length;
+    shake = min(14, 7 + event.combo * 2.0);
+    flash = 0.3;
+    final y = event.grains.isEmpty ? 140.0 : sumY / event.grains.length;
     final combo = event.combo > 1 ? 'KOMBO x${event.combo}\n' : '';
     _popups.add(_Popup('$combo+${event.points}', y));
   }
 
+  void announce(String message) => _popups.add(_Popup(message, 112));
+
   bool get hasEffects =>
-      _particles.isNotEmpty || _popups.isNotEmpty || shake > 0 || flash > 0;
+      _fx.isActive || _popups.isNotEmpty || shake > 0 || flash > 0;
 
   /// Advances the effects by one 1/60 s step.
   void tickEffects() {
     frame++;
-    for (final p in _particles) {
-      p
-        ..x += p.vx
-        ..y += p.vy
-        ..vy += 0.13
-        ..life -= 1;
-    }
-    _particles.removeWhere((p) => p.life <= 0 || p.y > kBoardHeight);
+    _fx.tick();
     for (final p in _popups) {
       p.age++;
     }
     _popups.removeWhere((p) => p.age > 60);
     shake = shake < 0.3 ? 0 : shake * 0.88;
-    flash = flash < 0.02 ? 0 : flash * 0.85;
+    flash = flash < 0.02 ? 0 : flash * 0.82;
   }
 
   /// Uploads the current board as an image and repaints.
@@ -126,20 +102,19 @@ class BoardRenderer extends ChangeNotifier {
 
   void _fillPixels() {
     final world = session.world;
-    const shades = [0.84, 0.93, 1.0, 1.1];
+    final cells = world.cells;
+    const shades = [0.78, 0.84, 0.90, 0.95, 1.0, 1.04, 1.09, 1.16];
     final stone = _stone;
-    for (var i = 0; i < world.cells.length; i++) {
-      final cell = world.cells[i];
+    _pixels.fillRange(0, _pixels.length, 0);
+    for (var i = 0; i < cells.length; i++) {
+      final cell = cells[i];
+      if (cell == kEmpty) continue;
       final o = i * 4;
-      if (cell == kEmpty) {
-        _pixels.fillRange(o, o + 4, 0);
-        continue;
-      }
       final x = i % kBoardWidth;
       final y = i ~/ kBoardWidth;
       if (cell == kStone) {
         if (stone != null) {
-          final s = ((y * 2 % _stoneSize) * _stoneSize + x * 2 % _stoneSize) * 4;
+          final s = ((y % _stoneSize) * _stoneSize + x % _stoneSize) * 4;
           _pixels.setRange(o, o + 3, stone, s);
         } else {
           _pixels.fillRange(o, o + 3, 130);
@@ -150,24 +125,38 @@ class BoardRenderer extends ChangeNotifier {
       final color = kSandColors[cell];
       var k = shades[world.shade[i]];
       var white = 0.0;
+      // Light falls from above: bright crests, darker undersides.
+      if (y > 0 && cells[i - kBoardWidth] == kEmpty) {
+        white = 0.28;
+      } else if (y < kBoardHeight - 1 && cells[i + kBoardWidth] != cell) {
+        k *= 0.8;
+      }
       if (world.target[i] == 1) {
         // Marked sand: dark lattice with a travelling sparkle.
-        if ((x % 4 == 0) || (y % 4 == 0)) k *= 0.6;
-        if ((x + y - frame ~/ 4) % 24 < 3) white = 0.75;
+        if ((x % 8 < 2) || (y % 8 < 2)) k *= 0.65;
+        if ((x + y - frame ~/ 2) % 48 < 5) white = 0.75;
       }
-      int channel(double v) {
-        final base = min(255.0, v * 255 * k);
-        return (base + (255 - base) * white).toInt();
-      }
-
-      _pixels[o] = channel(color.r);
-      _pixels[o + 1] = channel(color.g);
-      _pixels[o + 2] = channel(color.b);
+      final base = 255 * k;
+      var r = color.r * base, g = color.g * base, b = color.b * base;
+      if (r > 255) r = 255;
+      if (g > 255) g = 255;
+      if (b > 255) b = 255;
+      _pixels[o] = (r + (255 - r) * white).toInt();
+      _pixels[o + 1] = (g + (255 - g) * white).toInt();
+      _pixels[o + 2] = (b + (255 - b) * white).toInt();
       _pixels[o + 3] = 255;
     }
-    if (session.flashing.isNotEmpty && (session.flashLeft ~/ 4).isEven) {
+    if (session.flashing.isNotEmpty) {
+      // The group heats up while a bright wave runs across it.
+      final t = 1 - session.flashLeft / kFlashSteps;
+      final wave = t * (kBoardWidth + 40) - 20;
       for (final i in session.flashing) {
-        _pixels.fillRange(i * 4, i * 4 + 4, 255);
+        final near = 1 - (i % kBoardWidth - wave).abs() / 20;
+        final glow = max(t * 0.85, near).clamp(0.0, 1.0);
+        final o = i * 4;
+        for (var c = 0; c < 3; c++) {
+          _pixels[o + c] += ((255 - _pixels[o + c]) * glow).toInt();
+        }
       }
     }
   }
@@ -176,6 +165,7 @@ class BoardRenderer extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     image?.dispose();
+    _fx.dispose();
     super.dispose();
   }
 }
@@ -229,16 +219,7 @@ class BoardPainter extends CustomPainter {
 
     if (session.status == GameStatus.playing) _paintPiece(canvas, size, s);
 
-    final paint = Paint();
-    for (final p in renderer._particles) {
-      paint.color = Color.lerp(
-        kSandColors[p.color],
-        Colors.white,
-        p.life > 30 ? 0.6 : 0.1,
-      )!;
-      final d = (p.life > 20 ? 1.8 : 1.0) * s;
-      canvas.drawRect(Rect.fromLTWH(p.x * s, p.y * s, d, d), paint);
-    }
+    renderer._fx.paint(canvas, s);
 
     if (renderer.flash > 0) {
       canvas.drawRect(
@@ -295,29 +276,53 @@ class BoardPainter extends CustomPainter {
       Paint()..color = color.withValues(alpha: 0.09),
     );
 
-    final grain = Paint();
-    for (final (bx, by) in piece.blocks) {
+    final alpha = ready ? 1.0 : 0.35;
+    final block = kBlockSize * s;
+    for (final (n, (bx, by)) in piece.blocks.indexed) {
+      final blockColor = kSandColors[piece.colorOf(n)];
+      final rect = Rect.fromLTWH(
+        session.pieceX * s + bx * block,
+        by * block,
+        block,
+        block,
+      );
+      canvas.drawRect(
+        rect,
+        Paint()..color = blockColor.withValues(alpha: alpha),
+      );
+      // Speckles hint that the block is made of sand.
+      final dark = <Offset>[];
+      final light = <Offset>[];
       for (var y = 0; y < kBlockSize; y++) {
         for (var x = 0; x < kBlockSize; x++) {
-          final light = (x * 7 + y * 13 + bx * 3) % 5;
-          final edge = x == 0 || y == 0;
-          grain.color = Color.lerp(
-            color,
-            edge ? Colors.white : Colors.black,
-            edge ? 0.3 : light * 0.04,
-          )!
-              .withValues(alpha: ready ? 1 : 0.35);
-          canvas.drawRect(
-            Rect.fromLTWH(
-              (session.pieceX + bx * kBlockSize + x) * s,
-              (by * kBlockSize + y) * s,
-              s + 0.5,
-              s + 0.5,
-            ),
-            grain,
-          );
+          final v = (x * 7 + y * 13 + x * y * 3 + n * 5) % 11;
+          if (v > 2) continue;
+          (v == 0 ? light : dark)
+              .add(rect.topLeft + Offset((x + 0.5) * s, (y + 0.5) * s));
         }
       }
+      final speck = Paint()
+        ..strokeWidth = s
+        ..strokeCap = StrokeCap.square;
+      canvas
+        ..drawPoints(
+          ui.PointMode.points,
+          dark,
+          speck..color = Colors.black.withValues(alpha: 0.18 * alpha),
+        )
+        ..drawPoints(
+          ui.PointMode.points,
+          light,
+          speck..color = Colors.white.withValues(alpha: 0.35 * alpha),
+        )
+        ..drawRect(
+          Rect.fromLTWH(rect.left, rect.top, block, 2 * s),
+          Paint()..color = Colors.white.withValues(alpha: 0.4 * alpha),
+        )
+        ..drawRect(
+          Rect.fromLTWH(rect.left, rect.top, 2 * s, block),
+          Paint()..color = Colors.white.withValues(alpha: 0.25 * alpha),
+        );
     }
   }
 
@@ -348,8 +353,9 @@ class _PreviewPainter extends CustomPainter {
     final w = piece.widthInGrains / kBlockSize * block;
     final h = piece.heightInGrains / kBlockSize * block;
     final origin = Offset((size.width - w) / 2, (size.height - h) / 2);
-    final paint = Paint()..color = kSandColors[piece.color];
-    for (final (x, y) in piece.blocks) {
+    final paint = Paint();
+    for (final (n, (x, y)) in piece.blocks.indexed) {
+      paint.color = kSandColors[piece.colorOf(n)];
       canvas.drawRect(
         origin + Offset(x * block, y * block) & const Size(block - 1, block - 1),
         paint,
@@ -358,6 +364,5 @@ class _PreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PreviewPainter old) =>
-      old.piece.shape != piece.shape || old.piece.color != piece.color;
+  bool shouldRepaint(_PreviewPainter old) => old.piece != piece;
 }

@@ -51,15 +51,20 @@ void main() {
     await tester.drag(find.byKey(const Key('board')), const Offset(60, 0));
     await frames(tester, 10);
     expect(game(tester).session.piecesUsed, 1);
-    expect(game(tester).session.world.grainCount, 256);
+    expect(game(tester).session.world.grainCount, 4 * kBlockSize * kBlockSize);
   });
 
-  testWidgets('tapping rotates and the drop button drops', (tester) async {
+  testWidgets('hold button swaps and the drop button drops', (tester) async {
     await start(tester);
     await tester.tap(find.bySemanticsLabel('KLASİK'));
     await frames(tester, 40);
-    await tester.tap(find.byKey(const Key('board')));
-    expect(game(tester).session.current.rotation, 1);
+    final first = game(tester).session.current;
+    await tester.tap(find.bySemanticsLabel('SAKLA'));
+    await frames(tester, 3);
+    expect(game(tester).session.held, same(first));
+    await tester.tap(find.bySemanticsLabel('DEĞİŞTİR'));
+    await frames(tester, 3);
+    expect(game(tester).session.current, same(first));
     await tester.tap(find.bySemanticsLabel('BIRAK'));
     await frames(tester, 5);
     expect(game(tester).session.piecesUsed, 1);
@@ -103,7 +108,7 @@ void main() {
     await frames(tester, 60);
     final session = game(tester).session
       ..current = const Piece(0, 1) // red I over the gap
-      ..moveTo(48);
+      ..moveTo(6 * kBlockSize);
     await tester.tap(find.bySemanticsLabel('BIRAK'));
     for (var i = 0; i < 600 && session.status == GameStatus.playing; i++) {
       await frames(tester, 1);

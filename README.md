@@ -4,8 +4,8 @@ Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutt
 
 ## Oynanış
 
-- Bloğu parmağınla sürükle; bıraktığın anda kuma dönüşür. Dokunmak veya **DÖNDÜR** bloğu çevirir,
-  yukarı kaydırmak bırakmayı iptal eder.
+- Bloğu parmağınla sürükle; bıraktığın anda kuma dönüşür. Bloklar döndürülemez, rastgele
+  yönde gelir; **SAKLA** ile birini kenara koyup sonra değiştirebilirsin. Yukarı kaydırmak bırakmayı iptal eder.
 - Sıradaki 3 blok ekranın üstünde görünür.
 - Aynı renk kum sol duvardan sağ duvara kesintisiz ulaşınca (çapraz temas da sayılır) patlar.
 - Üstteki kumlar akar; art arda patlamalar kombo puanı verir.
@@ -13,13 +13,14 @@ Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutt
 
 ## Modlar
 
-- **Klasik:** sonsuz oyun. 4.000 puandan sonra beşinci renk eklenir, süre giderek kısalır.
-- **Challenge:** 3 bölümde 30 seviye. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
+- **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 1.000 mor,
+  2.500 iki renkli bloklar, 5.000 beyaz, 8.000 turuncu.
+- **Challenge:** 4 bölümde 40 seviye. İki renkli bloklar 21., beyaz 31., turuncu 36. seviyede gelir. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
   Kalan blok sayısına göre 1-3 yıldız.
 
 ## Kum fiziği
 
-`lib/game/sand_world.dart`: 80×152 hücrelik tahta, tane başına hız ve yerçekimi ivmesi, yamaçtan
+`lib/game/sand_world.dart`: 160×304 hücrelik tahta, yalnızca hareketli bölgelerin hesaplanması, tane başına hız ve yerçekimi ivmesi, yamaçtan
 kayma, sert düşüşte sıçrama, hareketsiz taş engeller. Saf Dart olduğu için ekransız test edilir.
 
 ## Geliştirme

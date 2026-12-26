@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 /// Cell values stored in [SandWorld.cells].
 const int kEmpty = 0;
-const int kColorCount = 5;
-const int kStone = 6;
+const int kColorCount = 7;
+const int kStone = 255;
 
 /// A single grain that left the board because its colour spanned a row.
 class ClearedGrain {
@@ -29,10 +29,19 @@ class SandWorld {
         _stamp = Uint32List(width * height),
         _visited = Uint32List(width * height),
         _queue = Int32List(width * height),
-        _rng = Random(seed);
+        _rng = Random(seed),
+        _chunkColumns = (width + chunk - 1) ~/ chunk,
+        _chunkRows = (height + chunk - 1) ~/ chunk {
+    _awake = Uint8List(_chunkColumns * _chunkRows);
+    _next = Uint8List(_chunkColumns * _chunkRows);
+  }
 
-  static const int gravity = 2;
-  static const int maxVelocity = 40;
+  static const int gravity = 3;
+  static const int maxVelocity = 72;
+
+  /// Side of the square regions that sleep while nothing moves in them, so the
+  /// cost of a step follows the moving sand and not the board size.
+  static const int chunk = 16;
 
   /// Chance that a resting grain on a slope starts to slide in a given step.
   static const double slideChance = 0.9;
@@ -57,6 +66,25 @@ class SandWorld {
   int _tick = 0;
   int _visit = 0;
 
+  final int _chunkColumns;
+  final int _chunkRows;
+  late Uint8List _awake;
+  late Uint8List _next;
+
+  /// Marks the neighbourhood of a cell to be simulated in the next step.
+  void _wake(int x, int y) {
+    final left = max(0, x - 2) ~/ chunk;
+    final right = min(width - 1, x + 2) ~/ chunk;
+    final bottom = min(height - 1, y + 1) ~/ chunk;
+    for (var cy = max(0, y - 1) ~/ chunk; cy <= bottom; cy++) {
+      for (var cx = left; cx <= right; cx++) {
+        _next[cy * _chunkColumns + cx] = 1;
+      }
+    }
+  }
+
+  void _wakeAll() => _next.fillRange(0, _next.length, 1);
+
   int index(int x, int y) => y * width + x;
 
   bool inside(int x, int y) => x >= 0 && x < width && y >= 0 && y < height;
@@ -69,12 +97,14 @@ class SandWorld {
   void put(int x, int y, int color, {bool marked = false, int speed = 0}) {
     final i = index(x, y);
     cells[i] = color;
-    shade[i] = _rng.nextInt(4);
+    shade[i] = _rng.nextInt(8);
     target[i] = marked ? 1 : 0;
     velocity[i] = speed;
+    _wake(x, y);
   }
 
   void remove(int x, int y) {
+    _wake(x, y);
     final i = index(x, y);
     cells[i] = kEmpty;
     target[i] = 0;
@@ -85,6 +115,7 @@ class SandWorld {
     cells.fillRange(0, cells.length, kEmpty);
     target.fillRange(0, target.length, 0);
     velocity.fillRange(0, velocity.length, 0);
+    _wakeAll();
   }
 
   int get grainCount {
@@ -120,6 +151,8 @@ class SandWorld {
     cells[from] = kEmpty;
     target[from] = 0;
     velocity[from] = 0;
+    _wake(from % width, from ~/ width);
+    _wake(to % width, to ~/ width);
   }
 
   /// Advances the simulation by one step.
@@ -127,14 +160,23 @@ class SandWorld {
   /// Returns false once nothing moved and nothing is able to move any more.
   bool step() {
     _tick++;
+    final swap = _awake;
+    _awake = _next;
+    _next = swap..fillRange(0, swap.length, 0);
     var active = false;
     final w = width;
     // Bottom-up so a column of falling grains stays together.
     for (var y = height - 1; y >= 0; y--) {
       final leftToRight = _rng.nextBool();
       final row = y * w;
+      final awakeRow = (y ~/ chunk) * _chunkColumns;
       for (var k = 0; k < w; k++) {
         final x = leftToRight ? k : w - 1 - k;
+        if (_awake[awakeRow + x ~/ chunk] == 0) {
+          // Jump over the rest of a sleeping region.
+          k += leftToRight ? chunk - 1 - x % chunk : x % chunk;
+          continue;
+        }
         final i = row + x;
         final c = cells[i];
         if (c == kEmpty || c == kStone || _stamp[i] == _tick) continue;
@@ -172,6 +214,7 @@ class SandWorld {
 
         if (dir != 0) {
           active = true;
+          _wake(x, y);
           // Moving grains keep sliding; resting ones need to break loose.
           if (v > 0 || _rng.nextDouble() < slideChance) {
             _move(i, i + w + dir, min(max(v ~/ 2, 4), maxVelocity));
@@ -191,6 +234,7 @@ class SandWorld {
           }
           active = true;
           flowed = true;
+          _wake(x, y);
           if (_rng.nextDouble() < flowChance) {
             _move(i, i + w + 2 * d, min(max(v ~/ 2, 4), maxVelocity));
           }
@@ -199,7 +243,7 @@ class SandWorld {
         if (flowed) continue;
 
         // A hard landing kicks the grain sideways.
-        if (v >= 20 && _rng.nextDouble() < 0.35) {
+        if (v >= 36 && _rng.nextDouble() < 0.35) {
           final nx = x + first;
           if (nx >= 0 && nx < w && cells[i + first] == kEmpty) {
             _move(i, i + first, v ~/ 3);
@@ -269,6 +313,7 @@ class SandWorld {
 
   /// Removes the given grains and reports what was removed.
   List<ClearedGrain> explode(List<int> indices) {
+    _wakeAll();
     final out = <ClearedGrain>[];
     for (final i in indices) {
       final c = cells[i];
@@ -288,5 +333,6 @@ class SandWorld {
     shade.setAll(0, other.shade);
     target.setAll(0, other.target);
     velocity.setAll(0, other.velocity);
+    _wakeAll();
   }
 }

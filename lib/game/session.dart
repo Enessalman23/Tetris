@@ -4,26 +4,35 @@ import 'level.dart';
 import 'pieces.dart';
 import 'sand_world.dart';
 
-const int kBoardWidth = 80;
-const int kBoardHeight = 152;
+const int kBoardWidth = 160;
+const int kBoardHeight = 304;
 
 /// Simulation steps per 1/60 s frame.
-const int kSandSteps = 3;
+const int kSandSteps = 5;
 
 /// How many coming pieces the player can see.
 const int kPreviewCount = 3;
 
 /// Rows above this line are the drop zone. Sand resting there ends the game.
-const int kDangerRow = 32;
+const int kDangerRow = 64;
 
 /// How long (in steps) a group flashes before it explodes.
 const int kFlashSteps = 24;
 
 /// A dig level is won when at most this many marked grains are left, so a
 /// stray speck never blocks the player.
-const int kDigTolerance = 12;
+const int kDigTolerance = 48;
 
 enum GameStatus { playing, won, lost }
+
+/// Classic mode unlocks something new at each of these scores.
+const List<(int, int, bool, String)> kClassicStages = [
+  // score, colours, mixed pieces, announcement
+  (1000, 5, false, 'YENİ RENK: MOR'),
+  (2500, 5, true, 'KARIŞIK BLOKLAR'),
+  (5000, 6, true, 'YENİ RENK: BEYAZ'),
+  (8000, 7, true, 'YENİ RENK: TURUNCU'),
+];
 
 /// Things that happened during an update, consumed by sound and effects.
 sealed class GameEvent {
@@ -45,6 +54,11 @@ class ExplodeEvent extends GameEvent {
   final int combo;
 }
 
+class UnlockEvent extends GameEvent {
+  const UnlockEvent(this.message);
+  final String message;
+}
+
 class EndEvent extends GameEvent {
   const EndEvent(this.won);
   final bool won;
@@ -56,7 +70,7 @@ class GameSession {
       : seed = seed ?? (level != null ? 7919 * level.id : 1),
         colorCount = level?.colors ?? 4 {
     world = SandWorld(kBoardWidth, kBoardHeight, seed: this.seed);
-    _bag = PieceBag(this.seed, colorCount);
+    _bag = PieceBag(this.seed, colorCount, mixed: mixed);
     _applyLayout();
     current = _bag.next();
     upcoming = [for (var i = 0; i < kPreviewCount; i++) _bag.next()];
@@ -67,8 +81,14 @@ class GameSession {
   final LevelDef? level;
   final int seed;
 
-  /// Number of colours in play; classic mode adds a fifth as the score grows.
+  /// Number of colours in play; classic mode adds more as the score grows.
   int colorCount;
+
+  /// Whether two-colour pieces are dealt.
+  late bool mixed = level?.mixed ?? false;
+
+  /// How many classic stages have been unlocked.
+  int stage = 0;
 
   late final SandWorld world;
   late PieceBag _bag;
@@ -77,6 +97,9 @@ class GameSession {
   /// The next pieces in the order they will arrive.
   late List<Piece> upcoming;
   int pieceX = 0;
+
+  /// The piece put aside to be used later, if any.
+  Piece? held;
 
   GameStatus status = GameStatus.playing;
   int score = 0;
@@ -136,11 +159,23 @@ class GameSession {
 
   void moveBy(int dx) => moveTo(pieceX + dx);
 
-  void rotate() {
-    if (status != GameStatus.playing) return;
+  bool get canHold => status == GameStatus.playing && flashing.isEmpty;
+
+  /// Puts the aimed piece aside, or swaps it with the one already there.
+  /// The aim timer keeps running, so this cannot be used to stall.
+  bool hold() {
+    if (!canHold) return false;
     final centre = pieceX + current.widthInGrains ~/ 2;
-    current = current.rotated();
+    final stored = held;
+    held = current;
+    if (stored == null) {
+      current = upcoming.first;
+      upcoming = [...upcoming.skip(1), _bag.next()];
+    } else {
+      current = stored;
+    }
     moveTo(centre - current.widthInGrains ~/ 2);
+    return true;
   }
 
   /// True when the drop zone under the aimed piece is free.
@@ -163,15 +198,16 @@ class GameSession {
   /// Lets go of the aimed piece: it turns into loose sand right away.
   bool drop() {
     if (!canDrop) return false;
-    for (final (bx, by) in current.blocks) {
+    for (final (n, (bx, by)) in current.blocks.indexed) {
       for (var y = 0; y < kBlockSize; y++) {
         for (var x = 0; x < kBlockSize; x++) {
-          // Lower rows start a little faster so the block visibly crumbles.
+          // Each grain gets its own push, so the block breaks up into a
+          // loose cloud and not into stripes.
           world.put(
             pieceX + bx * kBlockSize + x,
             by * kBlockSize + y,
-            current.color,
-            speed: 8 + y ~/ 3,
+            current.colorOf(n),
+            speed: 10 + ((x * 37 + y * 91 + x * y * 17) ^ piecesUsed) % 17,
           );
         }
       }
@@ -259,19 +295,26 @@ class GameSession {
     combo++;
     bestCombo = max(bestCombo, combo);
     clears++;
-    final points = grains.length * combo ~/ 4;
+    final points = grains.length * combo ~/ 16;
     score += points;
     if (level?.goal == GoalType.collect) {
       collected += grains.where((g) => g.color == level!.color).length;
     }
     _events.add(ExplodeEvent(grains, points, combo));
 
-    if (level == null && colorCount == 4 && score >= 4000) {
-      // Classic mode gets harder: a fifth colour joins.
-      colorCount = 5;
-      _bag = PieceBag(seed + piecesUsed, colorCount);
-    }
+    if (level == null) _unlockStages();
     if (goalReached) _finish(true);
+  }
+
+  void _unlockStages() {
+    while (stage < kClassicStages.length && score >= kClassicStages[stage].$1) {
+      final (_, colors, withMixed, message) = kClassicStages[stage++];
+      colorCount = colors;
+      mixed = withMixed;
+      // Pieces already on show stay as they are.
+      _bag = PieceBag(seed + piecesUsed + stage, colorCount, mixed: mixed);
+      _events.add(UnlockEvent(message));
+    }
   }
 
   bool get goalReached {
@@ -305,7 +348,7 @@ class GameSession {
     var blocks = 0;
     for (final row in level?.layout ?? const <String>[]) {
       for (final ch in row.split('')) {
-        if ('rbgyp'.contains(ch)) blocks++;
+        if ('rbgypwo'.contains(ch)) blocks++;
       }
     }
     return blocks * kBlockSize * kBlockSize;
@@ -351,7 +394,10 @@ class GameSession {
       ..current = current
       ..upcoming = List.of(upcoming)
       ..pieceX = pieceX
+      ..held = held
       ..colorCount = colorCount
+      ..mixed = mixed
+      ..stage = stage
       ..status = status
       ..score = score
       ..clears = clears

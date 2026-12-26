@@ -42,7 +42,7 @@ void main() {
         Offset(i.isEven ? -70.0 : 60.0 + i * 4, 0),
       );
       await wait(tester, 900);
-      await tester.tap(find.bySemanticsLabel('DÖNDÜR'));
+      await tester.tap(find.bySemanticsLabel(RegExp('SAKLA|DEĞİŞTİR')));
     }
     SchedulerBinding.instance.removeTimingsCallback(record);
     expect(session(tester).piecesUsed, greaterThanOrEqualTo(8));
@@ -73,7 +73,7 @@ void main() {
     final game = session(tester);
     game
       ..current = const Piece(0, 1)
-      ..moveTo(48);
+      ..moveTo(6 * kBlockSize);
     await tester.tap(find.bySemanticsLabel('BIRAK'));
     await wait(tester, 4000);
     expect(game.status, GameStatus.won);
