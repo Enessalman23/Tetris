@@ -157,9 +157,11 @@ void main() {
         (6, Special.bomb),
         (12, Special.water),
         (18, Special.rainbow),
+        (41, Special.ice),
+        (46, Special.acid),
       ]) {
         final game = GameSession(level: kLevels[id - 1]);
-        expect(game.upcoming.first.color, special.color);
+        expect(game.upcoming.first.special, special);
         expect(game.specials, contains(special));
       }
     });

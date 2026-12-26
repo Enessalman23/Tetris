@@ -6,14 +6,14 @@ import 'solver.dart';
 
 void main() {
   test('levels are numbered in order and well formed', () {
-    expect(kLevels.length, 40);
+    expect(kLevels.length, kChapterNames.length * 10);
     for (var i = 0; i < kLevels.length; i++) {
       final level = kLevels[i];
       expect(level.id, i + 1);
       expect(level.colors, inInclusiveRange(4, 5));
       for (final row in level.layout) {
         expect(row.length, 10, reason: 'level ${level.id}');
-        expect(RegExp(r'^[.#RBGYPrbgyp]+$').hasMatch(row), isTrue);
+        expect(RegExp(r'^[.#WRBGYPrbgyp]+$').hasMatch(row), isTrue);
       }
     }
   });

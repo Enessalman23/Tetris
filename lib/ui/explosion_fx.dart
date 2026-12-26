@@ -195,6 +195,45 @@ class ExplosionFx {
     }
   }
 
+  /// Splinters of a broken platform.
+  void chips(List<ClearedGrain> grains) {
+    for (final g in _sample(grains, 220)) {
+      _add(_Particle(
+        _Kind.debris,
+        g.x.toDouble(),
+        g.y.toDouble(),
+        _spread(3),
+        -1 - _rng.nextDouble() * 3,
+        _rng.nextBool() ? const Color(0xFFA56A35) : const Color(0xFFD09A5B),
+        40 + _rng.nextInt(30),
+        1.6 + _rng.nextDouble() * 2,
+        0,
+      ));
+    }
+  }
+
+  /// Green bubbles and fumes where acid is eating.
+  void fizz(List<ClearedGrain> grains) {
+    for (final g in _sample(grains, 3)) {
+      _spark(g.x.toDouble(), g.y.toDouble(), -pi / 2 + _spread(1.6),
+          0.6 + _rng.nextDouble(), const Color(0xFFB6FF5A), 0,
+          life: 14, lift: 0.4);
+      if (_rng.nextInt(4) == 0) {
+        _add(_Particle(
+          _Kind.dust,
+          g.x.toDouble(),
+          g.y - 3,
+          _spread(0.3),
+          -0.5,
+          const Color(0xFF5E7A34),
+          30 + _rng.nextInt(20),
+          9,
+          0,
+        ));
+      }
+    }
+  }
+
   /// A flame tongue with an ember flying off it, for the burning board.
   void flame(double x, double y) {
     _add(_Particle(

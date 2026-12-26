@@ -184,6 +184,23 @@ class BoardRenderer extends ChangeNotifier {
 
   static const double _praiseRow = 118;
 
+  /// Wood splintered.
+  void splinter(List<ClearedGrain> grains) {
+    _fx.chips(grains);
+    shake = max(shake, 6);
+  }
+
+  void fizz(List<ClearedGrain> grains) => _fx.fizz(grains);
+
+  /// The floor of relax mode opened.
+  void drain(List<ClearedGrain> grains) {
+    _fx.chips(grains);
+    shake = 12;
+    _popups.add(_Popup('TABAN AÇILDI', 150, size: 36));
+  }
+
+  void rumble() => shake = max(shake, 9);
+
   /// A bomb went off.
   void boom(BombEvent event) {
     final at = Offset(event.x.toDouble(), event.y.toDouble());
@@ -259,17 +276,29 @@ class BoardRenderer extends ChangeNotifier {
         _pixels[o + 3] = 255;
         continue;
       }
-      if (cell == kWater) {
-        _waterPixel(o, x, y);
+      if (isLiquid(cell)) {
+        _liquidPixel(o, x, y, cell == kAcid);
+        continue;
+      }
+      if (cell == kWood) {
+        _woodPixel(o, x, y);
         continue;
       }
       final color = sandColor(cell, (x + y + frame ~/ 2) ~/ 9);
       var k = shades[world.shade[i]];
       var white = 0.0;
+      if (cell > kIce) {
+        // Frozen sand: flat, glassy, with slanting glints.
+        k = 1.0;
+        if ((x + y) % 11 < 2) white = 0.55;
+        if (x % kBlockSize == 0 || y % kBlockSize == 0) white = 0.7;
+      }
       // Light falls from above: bright crests, darker undersides.
       if (y > 0 && cells[i - kBoardWidth] == kEmpty) {
         white = 0.28;
-      } else if (y < kBoardHeight - 1 && cells[i + kBoardWidth] != cell) {
+      } else if (cell < kIce &&
+          y < kBoardHeight - 1 &&
+          cells[i + kBoardWidth] != cell) {
         k *= 0.8;
       }
       if (world.target[i] == 1) {
@@ -303,17 +332,32 @@ class BoardRenderer extends ChangeNotifier {
     }
   }
 
-  /// See-through blue with moving glints and a bright surface.
-  void _waterPixel(int o, int x, int y) {
+  /// Planks with dark joints.
+  void _woodPixel(int o, int x, int y) {
+    final joint = y % 8 == 0 || (x + (y ~/ 8) * 9) % 24 == 0;
+    final grain = (x ~/ 3 + y * 5) % 7 == 0;
+    final (r, g, b) = joint
+        ? (78, 46, 22)
+        : grain
+            ? (140, 88, 42)
+            : (172, 112, 56);
+    _pixels[o] = r;
+    _pixels[o + 1] = g;
+    _pixels[o + 2] = b;
+    _pixels[o + 3] = 255;
+  }
+
+  /// See-through liquid with moving glints and a bright surface.
+  void _liquidPixel(int o, int x, int y, bool acid) {
     final cells = session.world.cells;
     final i = y * kBoardWidth + x;
     final surface = y > 0 && cells[i - kBoardWidth] == kEmpty;
     final glint = (x * 3 + y * 5 + frame) % 41 < 4;
     final (r, g, b) = surface
-        ? (214, 252, 255)
+        ? (acid ? (236, 255, 190) : (214, 252, 255))
         : glint
-            ? (150, 232, 255)
-            : (64, 190, 236);
+            ? (acid ? (204, 255, 100) : (150, 232, 255))
+            : (acid ? (112, 214, 36) : (64, 190, 236));
     // The pixel format expects premultiplied alpha.
     const alpha = 215;
     _pixels[o] = r * alpha ~/ 255;
@@ -351,7 +395,7 @@ class BoardPainter extends CustomPainter {
     }
 
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = const Color(0xD90E0A18));
+    canvas.drawRect(rect, Paint()..color = kBoardColor);
     final grid = Paint()..color = const Color(0x0DFFFFFF);
     for (var x = kBlockSize; x < kBoardWidth; x += kBlockSize) {
       canvas.drawRect(Rect.fromLTWH(x * s, 0, 1, size.height), grid);
@@ -379,7 +423,10 @@ class BoardPainter extends CustomPainter {
       );
     }
 
-    if (session.status == GameStatus.playing) _paintPiece(canvas, size, s);
+    if (session.status == GameStatus.playing) {
+      if (session.wind != 0) _paintWind(canvas, size, s, session.wind);
+      _paintPiece(canvas, size, s);
+    }
 
     final bomb = session.bomb;
     if (bomb != null) _paintBomb(canvas, s, bomb.x, bomb.y, 1);
@@ -433,6 +480,25 @@ class BoardPainter extends CustomPainter {
       canvas.restore();
     }
     canvas.restore();
+  }
+
+  /// Faint streaks blowing across the board.
+  void _paintWind(Canvas canvas, Size size, double s, int wind) {
+    final paint = Paint()
+      ..strokeWidth = s
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x33FFFFFF);
+    for (var i = 0; i < 14; i++) {
+      final y = (i * 53 % (kBoardHeight - kDangerRow) + kDangerRow - 40) * s;
+      final speed = 2.0 + i % 3;
+      var x = (i * 71 + renderer.frame * speed * wind) % (kBoardWidth + 40) - 20;
+      if (x < -20) x += kBoardWidth + 40;
+      canvas.drawLine(
+        Offset(x * s, y),
+        Offset((x - wind * (7 + i % 4 * 2)) * s, y),
+        paint,
+      );
+    }
   }
 
   void _paintBomb(Canvas canvas, double s, int x, int y, double alpha) {
@@ -532,6 +598,15 @@ class BoardPainter extends CustomPainter {
               .add(rect.topLeft + Offset((x + 0.5) * s, (y + 0.5) * s));
         }
       }
+      if (piece.isIce) {
+        canvas.drawRect(
+          rect.deflate(s),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5 * s
+            ..color = Colors.white.withValues(alpha: alpha),
+        );
+      }
       final speck = Paint()
         ..strokeWidth = s
         ..strokeCap = StrokeCap.square;
@@ -594,14 +669,23 @@ class _PreviewPainter extends CustomPainter {
     final origin = Offset((size.width - w) / 2, (size.height - h) / 2);
     final paint = Paint();
     for (final (n, (x, y)) in piece.blocks.indexed) {
-      paint.color = sandColor(piece.colorOf(n), n * 2);
+      final cell = piece.colorOf(n);
+      paint.color = sandColor(cell, n * 2);
       final rect = origin + Offset(x * block, y * block) &
           const Size(block - 1, block - 1);
       canvas.drawRect(rect, paint);
-      if (piece.colorOf(n) == kWater) {
+      if (isLiquid(cell)) {
         canvas.drawRect(
           Rect.fromLTWH(rect.left, rect.top, rect.width, 2),
           Paint()..color = Colors.white,
+        );
+      } else if (isFrozen(cell)) {
+        canvas.drawRect(
+          rect.deflate(0.8),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = Colors.white,
         );
       }
     }

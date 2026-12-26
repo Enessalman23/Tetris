@@ -1,6 +1,6 @@
 import 'level.dart';
 
-/// The challenge campaign: four chapters of ten levels.
+/// The challenge campaign: five chapters of ten levels.
 ///
 /// Every level is checked by the solver in `test/levels_test.dart`, so change
 /// numbers or layouts only together with that test.
@@ -9,6 +9,7 @@ const List<String> kChapterNames = [
   'Taş Vadi',
   'Mor Fırtına',
   'Renk Cümbüşü',
+  'Fırtına Gözü',
 ];
 
 const List<LevelDef> kLevels = [
@@ -175,7 +176,7 @@ const List<LevelDef> kLevels = [
     name: 'Kayıp Mücevher',
     goal: GoalType.dig,
     pieces: 40,
-    layout: ['....##....', 'rrBBRRGGyy', 'BBGGYYRRBB'],
+    layout: ['....##....', 'BBGGYYRRBB', 'rrBBRRGGyy'],
   ),
   LevelDef(
     id: 20,
@@ -214,7 +215,7 @@ const List<LevelDef> kLevels = [
     name: 'Ametist',
     goal: GoalType.collect,
     color: 5,
-    amount: 2000,
+    amount: 3500,
     colors: 5,
     mixed: true,
     pieces: 40,
@@ -297,7 +298,7 @@ const List<LevelDef> kLevels = [
     id: 31,
     name: 'Beşli Dans',
     goal: GoalType.clears,
-    amount: 2,
+    amount: 5,
     colors: 5,
     mixed: true,
     pieces: 40,
@@ -321,7 +322,7 @@ const List<LevelDef> kLevels = [
     colors: 5,
     mixed: true,
     pieces: 44,
-    layout: ['gggggggg..', 'RRBBYYPPRR'],
+    layout: ['##......##', 'RRBBYYPPRR', 'gg..gg..gg'],
   ),
   LevelDef(
     id: 34,
@@ -347,7 +348,7 @@ const List<LevelDef> kLevels = [
     id: 36,
     name: 'Güneş Yamacı',
     goal: GoalType.clears,
-    amount: 2,
+    amount: 5,
     colors: 5,
     mixed: true,
     pieces: 46,
@@ -358,7 +359,7 @@ const List<LevelDef> kLevels = [
     name: 'Gün Batımı',
     goal: GoalType.collect,
     color: 4,
-    amount: 1400,
+    amount: 3500,
     colors: 5,
     mixed: true,
     pieces: 50,
@@ -393,5 +394,97 @@ const List<LevelDef> kLevels = [
     mixed: true,
     pieces: 60,
     layout: ['....##....', 'RRRR..GGGG'],
+  ),
+
+  // Chapter 5: ice, wind, wood, acid and rising sand.
+  LevelDef(
+    id: 41,
+    name: 'Buz Kapısı',
+    goal: GoalType.clears,
+    amount: 3,
+    pieces: 45,
+    hint: 'Yeni: BUZ! 2 blok sonra kuma çözülür.',
+  ),
+  LevelDef(
+    id: 42,
+    name: 'İlk Esinti',
+    goal: GoalType.clears,
+    amount: 3,
+    wind: 1,
+    pieces: 45,
+    hint: 'Yeni: RÜZGAR! Kum yana savrulur.',
+  ),
+  LevelDef(
+    id: 43,
+    name: 'Dönen Rüzgar',
+    goal: GoalType.score,
+    amount: 1500,
+    wind: -1,
+    windFlips: 5,
+    pieces: 50,
+    hint: 'Rüzgar her 5 blokta yön değiştirir.',
+  ),
+  LevelDef(
+    id: 44,
+    name: 'Tahta Köprü',
+    goal: GoalType.dig,
+    pieces: 55,
+    layout: ['WWW....WWW', 'rrBBGGYYbb'],
+    hint: 'Yeni: TAHTA! Yanında patlama olunca kırılır.',
+  ),
+  LevelDef(
+    id: 45,
+    name: 'Kereste Kampı',
+    goal: GoalType.clears,
+    amount: 4,
+    pieces: 50,
+    layout: ['WWWW..WWWW', '..........', 'RRBB..GGYY'],
+  ),
+  LevelDef(
+    id: 46,
+    name: 'Asit Yağmuru',
+    goal: GoalType.dig,
+    pieces: 55,
+    layout: ['##......##', 'ggRRBBYYgg'],
+    hint: 'Yeni: ASİT! Kumu ve tahtayı eritir.',
+  ),
+  LevelDef(
+    id: 47,
+    name: 'Yükselen Kum',
+    goal: GoalType.clears,
+    amount: 5,
+    rise: 6,
+    pieces: 60,
+    hint: 'Dikkat: kum alttan yükseliyor!',
+  ),
+  LevelDef(
+    id: 48,
+    name: 'Kum Fırtınası',
+    goal: GoalType.score,
+    amount: 2500,
+    rise: 7,
+    wind: 1,
+    windFlips: 6,
+    pieces: 60,
+  ),
+  LevelDef(
+    id: 49,
+    name: 'Donmuş Orman',
+    goal: GoalType.dig,
+    pieces: 60,
+    layout: ['...WWWW...', 'RRBBYYRRBB', 'ggRRBBYYgg'],
+  ),
+  LevelDef(
+    id: 50,
+    name: 'Fırtınanın Gözü',
+    goal: GoalType.clears,
+    amount: 7,
+    colors: 5,
+    mixed: true,
+    wind: -1,
+    windFlips: 7,
+    rise: 9,
+    pieces: 75,
+    layout: ['WW......WW'],
   ),
 ];

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../game/achievements.dart';
 import '../game/level.dart';
 import '../game/levels.dart';
 import '../game/pieces.dart';
@@ -18,11 +19,20 @@ const int kEndDelaySteps = 80;
 
 /// Plays one classic game ([level] null) or one challenge level.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.storage, this.level, this.seed});
+  const GameScreen({
+    super.key,
+    required this.storage,
+    this.level,
+    this.seed,
+    this.mode,
+  });
 
   final Storage storage;
   final LevelDef? level;
   final int? seed;
+
+  /// Needed for the modes without a level other than classic.
+  final GameMode? mode;
 
   @override
   State<GameScreen> createState() => GameScreenState();
@@ -34,9 +44,17 @@ class GameScreenState extends State<GameScreen>
 
   late final GameSession session = GameSession(
     level: widget.level,
+    mode: widget.mode,
     seed: widget.seed ??
-        (widget.level == null ? DateTime.now().millisecondsSinceEpoch : null),
+        (widget.level == null && widget.mode != GameMode.daily
+            ? DateTime.now().millisecondsSinceEpoch
+            : null),
   );
+
+  /// How much of this game has already been added to the lifetime totals.
+  int _savedClears = 0;
+  int _savedBombs = 0;
+  int _lastFizz = 0;
   late final BoardRenderer _renderer = BoardRenderer(session);
   late final Ticker _ticker = createTicker(_onTick);
 
@@ -63,6 +81,7 @@ class GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    _saveTotals();
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _renderer.dispose();
@@ -84,12 +103,12 @@ class GameScreenState extends State<GameScreen>
     while (_pending >= _step) {
       _pending -= _step;
       if (_paused) continue;
-      final before = (session.aimLeft / 60).ceil();
+      final before = _clocks;
       for (final event in session.tick()) {
         _handle(event);
         hudChanged = true;
       }
-      if (before != (session.aimLeft / 60).ceil()) hudChanged = true;
+      if (before != _clocks) hudChanged = true;
       _renderer.tickEffects();
       if (_endDelay > 0 && --_endDelay == 0) {
         _showEnd = true;
@@ -101,19 +120,58 @@ class GameScreenState extends State<GameScreen>
     if (hudChanged) setState(() {});
   }
 
+  /// The seconds on show, to know when the header needs redrawing.
+  (int, int) get _clocks =>
+      ((session.aimLeft / 60).ceil(), (session.timeLeft / 60).ceil());
+
+  void _saveTotals() {
+    final clears = session.clears - _savedClears;
+    final bombs = session.bombsUsed - _savedBombs;
+    _savedClears = session.clears;
+    _savedBombs = session.bombsUsed;
+    if (clears > 0) unawaited(widget.storage.addClears(clears));
+    if (bombs > 0) unawaited(widget.storage.addBombs(bombs));
+  }
+
+  void _claimAchievements() {
+    _saveTotals();
+    final fresh = widget.storage.claimAchievements(combo: session.bestCombo);
+    for (final Achievement a in fresh) {
+      _renderer.announce('BAŞARIM!\n${a.name}');
+    }
+  }
+
   void _handle(GameEvent event) {
     switch (event) {
       case DropEvent():
-        Sfx.play(event.color == kWater ? 'splash' : 'drop');
+        Sfx.play(isLiquid(event.color) ? 'splash' : 'drop');
       case BombEvent():
         Sfx.play('boom');
         _renderer.boom(event);
+        _claimAchievements();
+      case BreakEvent():
+        Sfx.play('crack');
+        _renderer.splinter(event.grains);
+      case DissolveEvent():
+        _renderer.fizz(event.grains);
+        // The hiss is long, so it is not restarted on every bite.
+        if (_renderer.frame - _lastFizz > 30) {
+          _lastFizz = _renderer.frame;
+          Sfx.play('fizz');
+        }
+      case DrainEvent():
+        Sfx.play('rise');
+        _renderer.drain(event.grains);
+      case RiseEvent():
+        Sfx.play('rise');
+        _renderer.rumble();
       case MatchEvent():
         Sfx.play('match');
       case ExplodeEvent():
         Sfx.play('explode');
         if (event.combo > 1) Sfx.play('combo');
         _renderer.explode(event);
+        _claimAchievements();
       case UnlockEvent():
         _renderer.announce(event.message);
       case EndEvent():
@@ -121,23 +179,41 @@ class GameScreenState extends State<GameScreen>
     }
   }
 
+  /// Whether the game ended badly enough for the sand to burn.
+  bool get _burns =>
+      session.endReason == EndReason.overflow ||
+      (session.endReason == EndReason.outOfPieces &&
+          session.mode == GameMode.challenge);
+
   void _finish(bool won) {
-    Sfx.play(won ? 'win' : 'lose');
-    if (won) {
+    if (_burns) {
+      Sfx.play('lose');
+      Sfx.play('burn');
+      _renderer.burn();
+      _endDelay = kBurnSteps + 20;
+    } else {
+      Sfx.play('win');
       _renderer.celebrate();
       _endDelay = kEndDelaySteps;
-    } else {
-      _renderer.burn();
-      Sfx.play('burn');
-      _endDelay = kBurnSteps + 20;
     }
+    final storage = widget.storage;
     final level = widget.level;
-    if (level == null) {
-      unawaited(widget.storage.saveScore(session.score));
-    } else if (won) {
-      _stars = level.starsFor(session.piecesUsed);
-      unawaited(widget.storage.saveStars(level.id, _stars));
+    switch (session.mode) {
+      case GameMode.classic:
+        unawaited(storage.saveScore(session.score));
+      case GameMode.challenge:
+        if (won) {
+          _stars = level!.starsFor(session.piecesUsed);
+          unawaited(storage.saveStars(level.id, _stars));
+        }
+      case GameMode.timeAttack:
+        unawaited(storage.saveTimeScore(session.score));
+      case GameMode.daily:
+        unawaited(storage.saveDaily(session.day, session.score));
+      case GameMode.relax:
+        break;
     }
+    _claimAchievements();
   }
 
   void _drop() {
@@ -155,9 +231,14 @@ class GameScreenState extends State<GameScreen>
 
   void _restart() => _replace(widget.level);
 
+
   void _replace(LevelDef? level) {
     unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => GameScreen(storage: widget.storage, level: level),
+      builder: (_) => GameScreen(
+        storage: widget.storage,
+        level: level,
+        mode: widget.mode,
+      ),
     )));
   }
 
@@ -193,26 +274,14 @@ class GameScreenState extends State<GameScreen>
   }
 
   Widget _hud() {
-    final level = widget.level;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
         children: [
           IconArtButton(icon: 'ic_pause', label: 'Duraklat', onTap: _pause),
           const SizedBox(width: 10),
-          Expanded(
-            child: level == null
-                ? _stat('SKOR', '${session.score}')
-                : _stat(
-                    _goalLabel(level),
-                    '${session.progress.$1}/${session.progress.$2}',
-                  ),
-          ),
-          Expanded(
-            child: level == null
-                ? _stat('EN İYİ', '${widget.storage.bestScore}')
-                : _stat('BLOK', '${session.piecesLeft}'),
-          ),
+          Expanded(child: _leftStat()),
+          Expanded(child: _rightStat()),
           Column(
             children: [
               const OutlineText('SIRADA', size: 12, color: kGold),
@@ -234,6 +303,26 @@ class GameScreenState extends State<GameScreen>
       ),
     );
   }
+
+  Widget _leftStat() {
+    final level = widget.level;
+    return level == null
+        ? _stat('SKOR', '${session.score}')
+        : _stat(
+            _goalLabel(level),
+            '${session.progress.$1}/${session.progress.$2}',
+          );
+  }
+
+  Widget _rightStat() => switch (session.mode) {
+        GameMode.classic => _stat('EN İYİ', '${widget.storage.bestScore}'),
+        GameMode.timeAttack =>
+          _stat('SÜRE', '${(session.timeLeft / 60).ceil()}'),
+        GameMode.relax => _stat('PATLAMA', '${session.clears}'),
+        GameMode.challenge ||
+        GameMode.daily =>
+          _stat('BLOK', '${session.piecesLeft}'),
+      };
 
   String _goalLabel(LevelDef level) => switch (level.goal) {
         GoalType.clears => 'PATLAT',
@@ -288,6 +377,7 @@ class GameScreenState extends State<GameScreen>
                     children: [
                       CustomPaint(painter: BoardPainter(_renderer)),
                       _timer(),
+                      _conditions(),
                       if (widget.level?.hint != null &&
                           session.piecesUsed == 0)
                         _hint(widget.level!.hint!)
@@ -319,12 +409,41 @@ class GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Wind and rising sand, when the level has them.
+  Widget _conditions() {
+    final wind = session.wind;
+    final rising = session.risingIn;
+    if (session.status != GameStatus.playing || (wind == 0 && rising == null)) {
+      return const SizedBox.shrink();
+    }
+    return Positioned(
+      left: 6,
+      // Below the drop zone, where the aimed piece does not cover it.
+      top: _grainSize * (kDangerRow + 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (wind != 0)
+            OutlineText(wind > 0 ? 'RÜZGAR >>>' : '<<< RÜZGAR', size: 14),
+          if (rising != null)
+            OutlineText(
+              'YÜKSELİŞ: $rising',
+              size: 14,
+              color: rising <= 1 ? const Color(0xFFFF6B6B) : Colors.white,
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Says what the aimed piece does, when it is a special one.
-  String? get _specialHint => switch (session.current.color) {
-        kBomb => 'BOMBA: düştüğü yeri uçurur',
-        kWater => 'SU: kumu düzleştirir, sonra uçar',
-        kRainbow => 'GÖKKUŞAĞI: her renkle eşleşir',
-        _ => null,
+  String? get _specialHint => switch (session.current.special) {
+        Special.bomb => 'BOMBA: düştüğü yeri uçurur',
+        Special.water => 'SU: kumu düzleştirir, sonra uçar',
+        Special.rainbow => 'GÖKKUŞAĞI: her renkle eşleşir',
+        Special.ice => 'BUZ: 2 blok sonra kuma çözülür',
+        Special.acid => 'ASİT: kumu ve tahtayı eritir',
+        null => null,
       };
 
   Widget _hint(String text) => Positioned(
@@ -376,9 +495,16 @@ class GameScreenState extends State<GameScreen>
     final hasNext = won && level != null && level.id < kLevels.length;
     final title = won
         ? 'BAŞARDIN!'
-        : level == null
-            ? 'OYUN BİTTİ'
-            : 'OLMADI';
+        : switch (session.mode) {
+            GameMode.challenge => 'OLMADI',
+            GameMode.timeAttack
+                when session.endReason == EndReason.outOfTime =>
+              'SÜRE DOLDU',
+            GameMode.daily
+                when session.endReason == EndReason.outOfPieces =>
+              'GÜNÜN SKORU',
+            _ => 'OYUN BİTTİ',
+          };
     return _scrim(
       GamePanel(
         children: [
@@ -404,8 +530,15 @@ class GameScreenState extends State<GameScreen>
             ),
           const SizedBox(height: 8),
           OutlineText('Skor: ${session.score}', size: 20),
-          if (level == null)
+          if (session.mode == GameMode.classic)
             OutlineText('En iyi: ${widget.storage.bestScore}', size: 16),
+          if (session.mode == GameMode.timeAttack)
+            OutlineText('En iyi: ${widget.storage.bestTimeScore}', size: 16),
+          if (session.mode == GameMode.daily)
+            OutlineText(
+              'Bugünün en iyisi: ${widget.storage.dailyScore(session.day) ?? 0}',
+              size: 16,
+            ),
           const SizedBox(height: 16),
           if (hasNext) ...[
             GameButton(

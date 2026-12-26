@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../services/sfx.dart';
 import '../services/storage.dart';
+import 'extra_screens.dart';
 import 'game_screen.dart';
 import 'level_screen.dart';
 import 'widgets.dart';
@@ -36,13 +36,6 @@ class _MenuScreenState extends State<MenuScreen>
     if (mounted) setState(() {});
   }
 
-  void _toggleSound() {
-    final on = !widget.storage.soundOn;
-    Sfx.enabled = on;
-    unawaited(widget.storage.setSound(on));
-    setState(() {});
-  }
-
   void _howTo() {
     unawaited(showDialog<void>(
       context: context,
@@ -55,6 +48,7 @@ class _MenuScreenState extends State<MenuScreen>
             'Sıradaki 3 bloğa bakıp yerini planla.\n\n'
             'Art arda patlatırsan kombo puanı katlanır.\n\n'
             'BOMBA uçurur, SU düzleştirir, GÖKKUŞAĞI her renge uyar.\n\n'
+            'BUZ sonradan çözülür, ASİT kumu ve tahtayı eritir.\n\n'
             'Aynı renk kum sol duvardan sağ duvara ulaşınca patlar.\n\n'
             'Kum kırmızı çizgiyi geçerse oyun biter.',
             size: 16,
@@ -94,7 +88,7 @@ class _MenuScreenState extends State<MenuScreen>
                     child: const Art('emblem', width: 150, height: 150),
                   ),
                   const OutlineText('KUM SELİ', size: 52, color: kGold),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 16),
                   GameButton(
                     label: 'KLASİK',
                     icon: 'ic_play',
@@ -107,16 +101,25 @@ class _MenuScreenState extends State<MenuScreen>
                     onTap: () => _go(LevelScreen(storage: widget.storage)),
                   ),
                   const SizedBox(height: 10),
+                  GameButton(
+                    label: 'MODLAR',
+                    onTap: () => _go(ModesScreen(storage: widget.storage)),
+                  ),
+                  const SizedBox(height: 10),
+                  GameButton(
+                    label: 'BAŞARIMLAR',
+                    onTap: () => _go(AchievementsScreen(storage: widget.storage)),
+                  ),
+                  const SizedBox(height: 10),
+                  GameButton(
+                    label: 'AYARLAR',
+                    icon: 'ic_sound',
+                    onTap: () => _go(SettingsScreen(storage: widget.storage)),
+                  ),
+                  const SizedBox(height: 10),
                   GameButton(label: 'NASIL OYNANIR', onTap: _howTo),
                   const SizedBox(height: 18),
                   OutlineText('En iyi: ${widget.storage.bestScore}', size: 18),
-                  const SizedBox(height: 12),
-                  IconArtButton(
-                    icon: 'ic_sound',
-                    label: widget.storage.soundOn ? 'Sesi kapat' : 'Sesi aç',
-                    faded: !widget.storage.soundOn,
-                    onTap: _toggleSound,
-                  ),
                   const SizedBox(height: 12),
                 ],
               ),

@@ -25,7 +25,9 @@ const int kBomb = 8;
 enum Special {
   bomb(kBomb),
   water(kWater),
-  rainbow(kRainbow);
+  rainbow(kRainbow),
+  ice(kIce),
+  acid(kAcid);
 
   const Special(this.color);
   final int color;
@@ -47,11 +49,26 @@ class Piece {
 
   bool get isBomb => color == kBomb;
 
+  bool get isIce => isFrozen(color);
+
+  /// Which special this piece is, if any.
+  Special? get special => isIce
+      ? Special.ice
+      : Special.values.where((s) => s.color == color).firstOrNull;
+
   /// A special piece. Bombs are always the square shape.
-  factory Piece.special(Special special, [int shape = 1, int turn = 0]) =>
-      special == Special.bomb
-          ? const Piece(1, kBomb)
-          : Piece(shape, special.color, turn);
+  factory Piece.special(
+    Special special, [
+    int shape = 1,
+    int turn = 0,
+    int frozen = 1,
+  ]) =>
+      switch (special) {
+        Special.bomb => const Piece(1, kBomb),
+        // Ice carries the colour it will thaw into.
+        Special.ice => Piece(shape, kIce + frozen, turn),
+        _ => Piece(shape, special.color, turn),
+      };
 
   /// Colour of the block at [index] in [blocks].
   int colorOf(int index) => isMixed && index >= 2 ? second : color;
@@ -101,10 +118,12 @@ class PieceBag {
     // Without specials nothing extra is drawn, so those games keep their
     // sequences.
     if (specials.isNotEmpty && _rng.nextDouble() < specialChance) {
+      final special = specials[_rng.nextInt(specials.length)];
       return Piece.special(
-        specials[_rng.nextInt(specials.length)],
+        special,
         _rng.nextInt(shapeCount),
         _rng.nextInt(4),
+        special == Special.ice ? 1 + _rng.nextInt(colorCount) : 1,
       );
     }
     var color = 1 + _rng.nextInt(colorCount);

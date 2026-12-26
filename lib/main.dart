@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'services/sfx.dart';
 import 'services/storage.dart';
 import 'ui/menu_screen.dart';
+import 'ui/themes.dart';
+import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,14 +22,42 @@ Future<void> main() async {
   });
   final storage = await Storage.load();
   Sfx.enabled = storage.soundOn;
+  Sfx.vibration = storage.vibrationOn;
+  Sfx.musicOn = storage.musicOn;
   unawaited(Sfx.init());
   runApp(KumSeliApp(storage: storage));
 }
 
-class KumSeliApp extends StatelessWidget {
+class KumSeliApp extends StatefulWidget {
   const KumSeliApp({super.key, required this.storage});
 
   final Storage storage;
+
+  @override
+  State<KumSeliApp> createState() => _KumSeliAppState();
+}
+
+class _KumSeliAppState extends State<KumSeliApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    applyTheme(kThemes.firstWhere(
+      (theme) => theme.id == widget.storage.themeId,
+      orElse: () => kThemes.first,
+    ));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    Sfx.foreground = state == AppLifecycleState.resumed;
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -38,6 +68,6 @@ class KumSeliApp extends StatelessWidget {
           fontFamily: 'Pixel',
           scaffoldBackgroundColor: const Color(0xFF171020),
         ),
-        home: MenuScreen(storage: storage),
+        home: MenuScreen(storage: widget.storage),
       );
 }

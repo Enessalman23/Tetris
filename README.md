@@ -20,15 +20,23 @@ Sıradaki blokların arasında gelir; ek bir tuş yoktur.
 - **Bomba:** bütün halde düşer, değdiği yeri (taşlar dahil) uçurur. Nişan alırken patlama alanı görünür.
 - **Su:** yayılır, altındaki kum yığınını düzleştirir ve bir süre sonra uçar.
 - **Gökkuşağı kumu:** her renkle eşleşir.
+- **Buz:** bütün halde durur, sıraya katılmaz; iki blok sonra renginde kuma çözülür.
+- **Asit:** değdiği kumu, buzu ve tahtayı eritir.
 
-Challenge'da sırasıyla 6., 12. ve 18. seviyede tanıtılır.
+Challenge'da sırasıyla 6., 12., 18., 41. ve 46. seviyede tanıtılır.
+5. bölümde ayrıca rüzgar, patlamayla kırılan tahta ve alttan yükselen kum vardır.
 
 ## Modlar
 
 - **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 300 bomba,
-  700 su, 1.000 mor, 1.500 gökkuşağı, 2.500 iki renkli bloklar.
-- **Challenge:** 4 bölümde 40 seviye. Beşinci renk ve iki renkli bloklar 21. seviyede gelir. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
+  700 su, 1.000 mor, 1.500 gökkuşağı, 2.500 iki renkli bloklar, 3.500 buz, 5.000 asit.
+- **Challenge:** 5 bölümde 50 seviye. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
   Kalan blok sayısına göre 1-3 yıldız.
+- **Zamana karşı:** 90 saniyede en yüksek skor.
+- **Günlük görev:** o gün herkese aynı 40 blok.
+- **Rahat mod:** süre yok, oyun bitmez; kum dolunca taban açılır.
+
+12 başarım, yıldızla açılan 5 tema, müzik, ses ve titreşim ayarları vardır.
 
 ## Kum fiziği
 
@@ -39,22 +47,30 @@ kayma, sert düşüşte sıçrama, hareketsiz taş engeller. Saf Dart olduğu i�
 
 ```sh
 flutter pub get
-flutter test                      # fizik, kurallar, arayüz ve 40 seviyenin kazanılabilirliği
+flutter test                      # fizik, kurallar, arayüz ve 50 seviyenin kazanılabilirliği
 flutter drive --profile --driver=test_driver/integration_test.dart \
   --target=integration_test/app_test.dart     # cihazda uçtan uca test
 flutter build apk --release
 dart run tool/solve_all.dart      # otomatik oyuncunun her seviyedeki sonucu
 node tool/make_sfx.mjs            # ses efektlerini yeniden üretir
+node tool/make_music.mjs          # arka plan müziğini yeniden üretir
+python tool/make_store.py         # mağaza simgesi ve öne çıkan görsel
 ```
 
 Seviyeler `lib/game/levels.dart` dosyasında metin olarak tasarlanır. Bir seviyeyi değiştirince
 `flutter test` ile hâlâ kazanılabildiğini doğrula.
 
-Release APK şu an Flutter'ın hata ayıklama anahtarıyla imzalanıyor. Google Play'e yüklemeden önce
-kendi imza anahtarını tanımlaman gerekir.
+Cihaz testi profil derlemesini `.test` ekli ayrı bir paket adıyla kurar; yüklü oyuna dokunmaz.
+
+## Yayınlama
+
+`flutter build appbundle` Google Play paketini `android/key.properties` içindeki yükleme anahtarıyla
+imzalar (dosya depoda yoktur). `flutter build apk` elle kurulan kopyalar güncellenebilsin diye hata
+ayıklama anahtarını kullanır. Mağaza metni ve görselleri `store/`, gizlilik politikası
+`docs/gizlilik.md` altındadır.
 
 ## Varlıklar
 
 - Görseller [PixelLab](https://pixellab.ai) ile üretildi; bomba `tool/make_bomb.py` ile çizildi.
-- Ses efektleri `tool/make_sfx.mjs` ile sentezlendi.
+- Ses efektleri `tool/make_sfx.mjs`, müzik `tool/make_music.mjs` ile sentezlendi.
 - Yazı tipi: Jersey 10 (SIL Open Font License, `assets/fonts/OFL.txt`).

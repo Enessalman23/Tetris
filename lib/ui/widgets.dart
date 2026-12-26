@@ -2,23 +2,35 @@ import 'package:flutter/material.dart';
 
 import '../game/sand_world.dart';
 import '../services/sfx.dart';
+import 'themes.dart';
 
 const Color kGold = Color(0xFFFFD76A);
 const Color kInk = Color(0xFF2A1610);
 const Color kPanelFill = Color(0xF02B1A24);
 
-/// Colours of sand, indexed by colour number.
-const List<Color> kSandColors = [
-  Color(0x00000000),
-  Color(0xFFE8494F),
-  Color(0xFF3E86F5),
-  Color(0xFF45C65A),
-  Color(0xFFF7C63D),
-  Color(0xFFB05CF0),
-  Color(0xFFF4F0FF), // rainbow, see [sandColor]
-  Color(0xFF7DEBF2), // water
-  Color(0xFF9A8FB8), // bomb
-];
+/// Colours of every cell value; rebuilt when the theme changes.
+final List<Color> kSandColors = _palette(kThemes.first);
+
+/// The colour behind the sand.
+Color kBoardColor = kThemes.first.board;
+
+void applyTheme(GameTheme theme) {
+  kSandColors.setAll(0, _palette(theme));
+  kBoardColor = theme.board;
+}
+
+List<Color> _palette(GameTheme theme) => [
+      const Color(0x00000000),
+      ...theme.sand,
+      const Color(0xFFF4F0FF), // rainbow, see [sandColor]
+      const Color(0xFF7DEBF2), // water
+      const Color(0xFF9A8FB8), // bomb
+      const Color(0xFF9CF23A), // acid
+      const Color(0xFFD8F6FF), // ice
+      // Frozen sand: its colour seen through ice.
+      for (final c in theme.sand) Color.lerp(c, const Color(0xFFE4F9FF), 0.55)!,
+      const Color(0xFFA56A35), // wood
+    ];
 
 /// The hues rainbow sand cycles through.
 const List<Color> kRainbowColors = [
@@ -148,6 +160,8 @@ class _GameButtonState extends State<GameButton> {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      // Its own node, so text beside it is not read as part of the button.
+      container: true,
       button: true,
       label: widget.label,
       excludeSemantics: true,

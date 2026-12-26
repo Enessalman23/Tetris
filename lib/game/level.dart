@@ -28,6 +28,9 @@ class LevelDef {
     this.seconds = 0,
     this.layout = const [],
     this.hint,
+    this.wind = 0,
+    this.windFlips = 0,
+    this.rise = 0,
   });
 
   final int id;
@@ -53,16 +56,27 @@ class LevelDef {
   final int seconds;
 
   /// Bottom-aligned rows of 10 blocks. `.` empty, `#` stone,
-  /// `R B G Y P` sand, lower case = marked sand that must be destroyed.
+  /// `W` wood, `R B G Y P` sand, lower case = marked sand to destroy.
   final List<String> layout;
 
   final String? hint;
+
+  /// Wind pushing the falling sand: -1 left, 1 right, 0 none.
+  final int wind;
+
+  /// The wind turns around every this many pieces; 0 = never.
+  final int windFlips;
+
+  /// The sand rises from below every this many pieces; 0 = never.
+  final int rise;
 
   /// Special pieces join the campaign one at a time.
   List<Special> get specials => [
         if (id >= 6) Special.bomb,
         if (id >= 12) Special.water,
         if (id >= 18) Special.rainbow,
+        if (id >= 41) Special.ice,
+        if (id >= 46) Special.acid,
       ];
 
   /// The special this level introduces; it is dealt as the second piece.
@@ -70,6 +84,8 @@ class LevelDef {
         6 => Special.bomb,
         12 => Special.water,
         18 => Special.rainbow,
+        41 => Special.ice,
+        46 => Special.acid,
         _ => null,
       };
 

@@ -25,6 +25,24 @@ const int kDigTolerance = 48;
 
 enum GameStatus { playing, won, lost }
 
+enum GameMode { classic, challenge, timeAttack, daily, relax }
+
+/// Why a game stopped.
+enum EndReason { goal, overflow, outOfPieces, outOfTime }
+
+/// Length of a time attack game, in 1/60 s steps.
+const int kTimeAttackSteps = 90 * 60;
+
+/// Pieces in the daily puzzle.
+const int kDailyPieces = 40;
+
+/// Grains the floor rises by in levels with rising sand.
+const int kRiseRows = 8;
+
+/// Number that identifies the puzzle of a calendar day, e.g. 20261227.
+int dayNumber(DateTime date) =>
+    date.year * 10000 + date.month * 100 + date.day;
+
 /// Something classic mode unlocks when the score gets there.
 class ClassicStage {
   const ClassicStage(this.score, this.message, {this.colors, this.special,
@@ -42,6 +60,8 @@ const List<ClassicStage> kClassicStages = [
   ClassicStage(1000, 'YENİ RENK: MOR', colors: 5),
   ClassicStage(1500, 'YENİ: GÖKKUŞAĞI', special: Special.rainbow),
   ClassicStage(2500, 'KARIŞIK BLOKLAR', mixed: true),
+  ClassicStage(3500, 'YENİ: BUZ', special: Special.ice),
+  ClassicStage(5000, 'YENİ: ASİT', special: Special.acid),
 ];
 
 /// Side of a bomb, and how far its blast reaches, in grains.
@@ -104,6 +124,29 @@ class UnlockEvent extends GameEvent {
   final String message;
 }
 
+/// Acid ate these grains.
+class DissolveEvent extends GameEvent {
+  const DissolveEvent(this.grains);
+  final List<ClearedGrain> grains;
+}
+
+/// Wooden platforms broke.
+class BreakEvent extends GameEvent {
+  const BreakEvent(this.grains);
+  final List<ClearedGrain> grains;
+}
+
+/// The floor opened in relax mode and let sand out.
+class DrainEvent extends GameEvent {
+  const DrainEvent(this.grains);
+  final List<ClearedGrain> grains;
+}
+
+/// The sand rose from below.
+class RiseEvent extends GameEvent {
+  const RiseEvent();
+}
+
 class EndEvent extends GameEvent {
   const EndEvent(this.won);
   final bool won;
@@ -111,11 +154,25 @@ class EndEvent extends GameEvent {
 
 /// Rules of one game on top of [SandWorld]. Runs one fixed step per [tick].
 class GameSession {
-  GameSession({this.level, int? seed})
-      : seed = seed ?? (level != null ? 7919 * level.id : 1),
-        colorCount = level?.colors ?? 4 {
+  GameSession({this.level, int? seed, GameMode? mode, DateTime? date})
+      : mode = mode ??
+            (level != null ? GameMode.challenge : GameMode.classic),
+        day = dayNumber(date ?? DateTime.now()),
+        colorCount = level?.colors ?? (mode == GameMode.relax ? 5 : 4) {
+    this.seed = seed ??
+        (level != null
+            ? 7919 * level!.id
+            : this.mode == GameMode.daily
+                ? day
+                : 1);
     world = SandWorld(kBoardWidth, kBoardHeight, seed: this.seed);
-    specials = List.of(level?.specials ?? const []);
+    specials = List.of(switch (this.mode) {
+      GameMode.classic => const <Special>[],
+      GameMode.challenge => level!.specials,
+      GameMode.timeAttack => const [Special.bomb, Special.rainbow],
+      GameMode.daily || GameMode.relax => Special.values,
+    });
+    if (this.mode == GameMode.timeAttack) timeLeft = kTimeAttackSteps;
     _bag = _newBag(this.seed);
     _applyLayout();
     current = _bag.next();
@@ -127,7 +184,38 @@ class GameSession {
   }
 
   final LevelDef? level;
-  final int seed;
+  final GameMode mode;
+
+  /// The day the daily puzzle belongs to.
+  final int day;
+  late final int seed;
+
+  /// Steps left in a time attack game.
+  int timeLeft = 0;
+
+  EndReason? endReason;
+
+  /// Bombs that went off and ice or acid used, for achievements.
+  int bombsUsed = 0;
+
+  /// The wind for the piece about to be dropped: -1, 0 or 1.
+  int get wind {
+    final l = level;
+    if (l == null) {
+      // Some days are windy.
+      return mode == GameMode.daily ? const [0, 1, 0, -1][day % 4] : 0;
+    }
+    if (l.windFlips == 0) return l.wind;
+    return (piecesUsed ~/ l.windFlips).isOdd ? -l.wind : l.wind;
+  }
+
+  /// Pieces left until the sand rises, or null when it never does.
+  int? get risingIn {
+    final every = level?.rise ?? 0;
+    return every == 0 ? null : max(0, every - (piecesUsed - _risenAt));
+  }
+
+  int _risenAt = 0;
 
   /// Number of colours in play; classic mode adds more as the score grows.
   int colorCount;
@@ -154,7 +242,7 @@ class GameSession {
     final gift = _gift;
     if (gift == null) return _bag.next();
     _gift = null;
-    return Piece.special(gift);
+    return Piece.special(gift, piecesUsed % shapeCount, 0, 1 + piecesUsed % 4);
   }
 
   late final SandWorld world;
@@ -189,8 +277,14 @@ class GameSession {
 
   bool get isSettled => _settled && flashing.isEmpty;
 
-  int get piecesLeft =>
-      level == null ? -1 : max(0, level!.pieces - piecesUsed);
+  /// How many pieces may be dropped in all, or null when unlimited.
+  int? get pieceLimit =>
+      level?.pieces ?? (mode == GameMode.daily ? kDailyPieces : null);
+
+  int get piecesLeft {
+    final limit = pieceLimit;
+    return limit == null ? -1 : max(0, limit - piecesUsed);
+  }
 
   void _applyLayout() {
     final rows = level?.layout ?? const <String>[];
@@ -199,10 +293,13 @@ class GameSession {
       for (var c = 0; c < rows[r].length; c++) {
         final ch = rows[r][c];
         if (ch == '.') continue;
-        final stone = ch == '#';
-        final color =
-            stone ? kStone : kColorLetters.indexOf(ch.toUpperCase()) + 1;
-        final marked = !stone && ch != ch.toUpperCase();
+        final solid = ch == '#' || ch == 'W';
+        final color = ch == '#'
+            ? kStone
+            : ch == 'W'
+                ? kWood
+                : kColorLetters.indexOf(ch.toUpperCase()) + 1;
+        final marked = !solid && ch != ch.toUpperCase();
         for (var y = 0; y < kBlockSize; y++) {
           for (var x = 0; x < kBlockSize; x++) {
             world.put(c * kBlockSize + x, top + y, color, marked: marked);
@@ -214,7 +311,11 @@ class GameSession {
   }
 
   void _resetAimTimer() {
-    final secs = level?.seconds ?? max(4, 10 - score ~/ 3000);
+    final secs = switch (mode) {
+      GameMode.classic => max(4, 10 - score ~/ 3000),
+      GameMode.challenge => level!.seconds,
+      _ => 0,
+    };
     aimLeft = secs * 60;
   }
 
@@ -231,7 +332,7 @@ class GameSession {
     if (status != GameStatus.playing || flashing.isNotEmpty || bomb != null) {
       return false;
     }
-    if (level != null && piecesLeft == 0) return false;
+    if (piecesLeft == 0) return false;
     for (final (bx, by) in current.blocks) {
       for (var y = 0; y < kBlockSize; y++) {
         for (var x = 0; x < kBlockSize; x++) {
@@ -249,8 +350,13 @@ class GameSession {
   bool drop() {
     if (!canDrop) return false;
     final color = current.color;
+    // Older ice thaws before the new piece is poured.
+    world
+      ..thaw()
+      ..wind = wind;
     if (current.isBomb) {
       bomb = FallingBomb(pieceX);
+      bombsUsed++;
     } else {
       _pour(current);
     }
@@ -276,7 +382,10 @@ class GameSession {
             pieceX + bx * kBlockSize + x,
             by * kBlockSize + y,
             piece.colorOf(n),
-            speed: 10 + ((x * 37 + y * 91 + x * y * 17) ^ piecesUsed) % 17,
+            // Ice stays in one piece, so it all falls alike.
+            speed: piece.isIce
+                ? 10
+                : 10 + ((x * 37 + y * 91 + x * y * 17) ^ piecesUsed) % 17,
           );
         }
       }
@@ -315,7 +424,14 @@ class GameSession {
     if (grains.isNotEmpty) _explodedSinceDrop = true;
     _countCollected(grains);
     _events.add(BombEvent(grains, x, y, points));
+    _reportBroken();
     _afterDestroying();
+  }
+
+  void _reportBroken() {
+    if (world.broken.isEmpty) return;
+    _events.add(BreakEvent(List.of(world.broken)));
+    world.broken.clear();
   }
 
   void _countCollected(List<ClearedGrain> grains) {
@@ -324,8 +440,8 @@ class GameSession {
   }
 
   void _afterDestroying() {
-    if (level == null) _unlockStages();
-    if (goalReached) _finish(true);
+    if (mode == GameMode.classic) _unlockStages();
+    if (goalReached) _finish(true, EndReason.goal);
   }
 
   bool _dropQueued = false;
@@ -342,6 +458,12 @@ class GameSession {
 
   /// Advances the game by one 1/60 s step and returns what happened.
   List<GameEvent> tick() {
+    if (mode == GameMode.timeAttack &&
+        status == GameStatus.playing &&
+        --timeLeft <= 0) {
+      timeLeft = 0;
+      _finish(false, EndReason.outOfTime);
+    }
     if (status != GameStatus.playing) {
       // Let the remaining sand finish falling behind the end screen.
       for (var i = 0; i < kSandSteps; i++) {
@@ -364,7 +486,7 @@ class GameSession {
 
   void _updateAim() {
     if (aimLeft <= 0 || flashing.isNotEmpty || bomb != null) return;
-    if (level != null && piecesLeft == 0) return;
+    if (piecesLeft == 0) return;
     aimLeft--;
     if (aimLeft == 0 && !drop()) aimLeft = 30;
   }
@@ -375,6 +497,12 @@ class GameSession {
     var moved = false;
     for (var i = 0; i < kSandSteps; i++) {
       if (world.step()) moved = true;
+    }
+    if (world.dissolved.isNotEmpty) {
+      final eaten = List<ClearedGrain>.of(world.dissolved);
+      world.dissolved.clear();
+      _countCollected(eaten);
+      _events.add(DissolveEvent(eaten));
     }
     if (bomb != null) {
       _moveBomb();
@@ -395,7 +523,24 @@ class GameSession {
     if (_settled) {
       if (!_explodedSinceDrop) combo = 0;
       _checkEnd();
+      if (status == GameStatus.playing && risingIn == 0) _rise();
     }
+  }
+
+  /// Lays a new floor of mixed colours under everything.
+  void _rise() {
+    _risenAt = piecesUsed;
+    final rng = Random(seed + piecesUsed);
+    var color = 1 + rng.nextInt(colorCount);
+    final floor = <int>[];
+    while (floor.length < kBoardWidth) {
+      floor.addAll(List.filled(2 * kBlockSize, color));
+      // The neighbour is always another colour, so the floor never matches.
+      color = 1 + (color - 1 + 1 + rng.nextInt(colorCount - 1)) % colorCount;
+    }
+    world.raise(kRiseRows, floor);
+    _settled = false;
+    _events.add(const RiseEvent());
   }
 
   void _explode() {
@@ -410,6 +555,7 @@ class GameSession {
     score += points;
     _countCollected(grains);
     _events.add(ExplodeEvent(grains, points, combo));
+    _reportBroken();
     _afterDestroying();
   }
 
@@ -468,16 +614,26 @@ class GameSession {
   }();
 
   void _checkEnd() {
-    if (world.topSandRow < kDangerRow) {
-      _finish(false);
-    } else if (level != null && piecesLeft == 0) {
-      _finish(false);
+    // Acid can finish a level without any explosion.
+    if (goalReached) {
+      _finish(true, EndReason.goal);
+    } else if (world.topSandRow < kDangerRow) {
+      if (mode == GameMode.relax) {
+        _events.add(DrainEvent(world.drain(kBoardHeight ~/ 2)));
+        world.broken.clear();
+        _settled = false;
+      } else {
+        _finish(false, EndReason.overflow);
+      }
+    } else if (piecesLeft == 0) {
+      _finish(false, EndReason.outOfPieces);
     }
   }
 
-  void _finish(bool won) {
+  void _finish(bool won, EndReason reason) {
     if (status != GameStatus.playing) return;
     status = won ? GameStatus.won : GameStatus.lost;
+    endReason = reason;
     _events.add(EndEvent(won));
   }
 
@@ -500,7 +656,7 @@ class GameSession {
 
   /// A detached copy used to try moves without touching this game.
   GameSession fork() {
-    final copy = GameSession(level: level, seed: seed);
+    final copy = GameSession(level: level, seed: seed, mode: mode);
     copy.world.clearAll();
     copy.world.copyFrom(world);
     copy
@@ -518,6 +674,8 @@ class GameSession {
       ..collected = collected
       ..piecesUsed = piecesUsed
       ..combo = combo
+      ..timeLeft = timeLeft
+      .._risenAt = _risenAt
       ..flashing = List.of(flashing)
       ..flashLeft = flashLeft
       .._settled = _settled

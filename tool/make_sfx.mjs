@@ -65,3 +65,15 @@ wav('boom', 0.9, (t, p) =>
 wav('splash', 0.5, (t, p) =>
   sand(0.7) * 0.3 * (1 - p) ** 2 +
   sine(380 + 500 * ((t * 11) % 1), t) * 0.22 * (1 - p) * Math.abs(sine(5.5, t)));
+// Wood: two dry snaps.
+wav('crack', 0.3, (t) =>
+  noise() * 0.6 * (Math.exp(-t * 40) + Math.exp(-Math.abs(t - 0.09) * 70)) +
+  sine(180, t) * 0.4 * Math.exp(-t * 22));
+// Acid: a short hiss with popping bubbles.
+wav('fizz', 0.45, (t, p) =>
+  (noise() - sand(0.6)) * 0.14 * (1 - p) +
+  sine(900 + 600 * ((t * 17) % 1), t) * 0.12 * (1 - p) *
+    (sine(13, t) > 0.3 ? 1 : 0));
+// Rising sand: a low grinding rumble.
+wav('rise', 0.7, (t, p) =>
+  sand(0.05) * 2.2 * Math.sin(Math.PI * p) + sine(55, t) * 0.35 * (1 - p));
