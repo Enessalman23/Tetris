@@ -1,8 +1,8 @@
-# Kum Seli gizlilik politikası
+# Dune Drop Puzzle gizlilik politikası
 
 Son güncelleme: 27 Aralık 2026
 
-Kum Seli'nin kendisi hesap açtırmaz ve skorlarını, altınlarını, ayarlarını yalnızca cihazında tutar.
+Dune Drop Puzzle'ın kendisi hesap açtırmaz ve skorlarını, altınlarını, ayarlarını yalnızca cihazında tutar.
 Bu kayıtlar uygulamayı kaldırdığında silinir. Android'in yedekleme özelliği açıksa cihazının yedeğine
 dahil olabilir.
 
@@ -24,7 +24,7 @@ Sorular için: https://github.com/Enessalman23/Tetris/issues
 
 ---
 
-**English:** Kum Seli keeps your scores, coins and settings on your device only. It shows ads with
+**English:** Dune Drop Puzzle keeps your scores, coins and settings on your device only. It shows ads with
 Google AdMob, which may collect and process data such as the advertising ID, IP address, device
 information and ad interactions. Where required, consent is asked on first launch and can be changed
 under Settings. Reminder notifications are scheduled on the device and send no data.

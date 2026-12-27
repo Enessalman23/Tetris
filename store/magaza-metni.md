@@ -1,6 +1,6 @@
 # Google Play mağaza metni
 
-**Uygulama adı (en çok 30 karakter):** Kum Seli: Kum Bulmacası
+**Uygulama adı (en çok 30 karakter):** Dune Drop Puzzle: Kum Oyunu
 
 **Kısa açıklama (en çok 80 karakter):**
 Bloklar kuma dönüşür. Aynı rengi duvardan duvara ulaştır, patlat!
@@ -31,7 +31,7 @@ Google'ın güncel listesi: https://developers.google.com/admob/android/privacy/
 
 | Alan | Dosya |
 |---|---|
-| Uygulama paketi | `KumSeli-2.0.0.aab` (depoda değil) |
+| Uygulama paketi | `DuneDropPuzzle-2.1.0.aab` (depoda değil) |
 | Uygulama simgesi | `store/icon-512.png` |
 | Öne çıkan görsel | `store/feature-1024x500.png` |
 | Telefon ekran görüntüleri | `store/ekran-1.png` … `ekran-6.png` |

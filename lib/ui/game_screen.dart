@@ -45,6 +45,10 @@ class GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _step = Duration(microseconds: 16667);
 
+  /// A frame may arrive this much early and still get its step. Without it the
+  /// jitter of the screen clock gives some frames no step and the next two.
+  static const _slack = Duration(milliseconds: 2);
+
   late final GameSession session = GameSession(
     level: widget.level,
     mode: widget.mode,
@@ -124,7 +128,7 @@ class GameScreenState extends State<GameScreen>
     if (_pending > _step * 3) _pending = _step * 3;
     var stepped = false;
     var hudChanged = false;
-    while (_pending >= _step) {
+    while (_pending >= _step - _slack) {
       _pending -= _step;
       if (_paused) continue;
       final before = _clocks;

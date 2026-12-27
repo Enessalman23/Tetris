@@ -1,7 +1,7 @@
 name: kum_seli
-description: "Kum Seli - falling sand block puzzle."
+description: "Dune Drop Puzzle - falling sand block puzzle."
 publish_to: 'none'
-version: 2.0.0+7
+version: 2.1.0+8
 
 environment:
   sdk: ^3.13.5

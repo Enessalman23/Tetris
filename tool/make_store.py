@@ -29,6 +29,7 @@ def title(text, size, y, fill):
               stroke_width=size // 16, stroke_fill=(42, 22, 16))
 
 
-title('KUM SELİ', 160, 200, (255, 215, 106))
-title('Kum tanesi fizikli bulmaca', 52, 320, (255, 255, 255))
+title('DUNE DROP', 130, 140, (255, 215, 106))
+title('PUZZLE', 130, 265, (255, 215, 106))
+title('Kum tanesi fizikli bulmaca', 46, 370, (255, 255, 255))
 banner.convert('RGB').save('store/feature-1024x500.png')

@@ -19,6 +19,59 @@ class _Popup {
   final Color color;
   int age = 0;
   static const int life = 75;
+
+  ui.Image? _image;
+  double _width = 0;
+
+  /// Size of [_image] in logical pixels.
+  Size drawnSize = Size.zero;
+
+  /// The text as a picture. Laying it out and scaling live text on every
+  /// frame made the frame rate dip, so it is drawn once per board width.
+  ui.Image render(double width) {
+    final cached = _image;
+    if (cached != null && width == _width) return cached;
+    cached?.dispose();
+    _width = width;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'Pixel',
+          fontSize: size,
+          height: 0.95,
+          color: color,
+          shadows: const [
+            Shadow(color: kInk, offset: Offset(3, 3)),
+            Shadow(color: kInk, offset: Offset(-2, -2)),
+            Shadow(color: kInk, offset: Offset(2, -2)),
+            Shadow(color: kInk, offset: Offset(-2, 2)),
+          ],
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: width);
+    // Room for the outline around the letters.
+    const margin = 6.0;
+    final ratio =
+        ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
+    final w = ((painter.width + margin * 2) * ratio).ceil();
+    final h = ((painter.height + margin * 2) * ratio).ceil();
+    final recorder = ui.PictureRecorder();
+    painter.paint(
+      Canvas(recorder)..scale(ratio),
+      const Offset(margin, margin),
+    );
+    painter.dispose();
+    final picture = recorder.endRecording();
+    drawnSize = Size(w / ratio, h / ratio);
+    final image = _image = picture.toImageSync(w, h);
+    picture.dispose();
+    return image;
+  }
+
+  void dispose() => _image?.dispose();
 }
 
 /// Cheer colours, hotter as the run gets longer.
@@ -81,7 +134,7 @@ class BoardRenderer extends ChangeNotifier {
   /// Puts the fire out for a second chance.
   void revive() {
     _burning = null;
-    _popups.clear();
+    _removePopups((_) => true);
     shake = 8;
     flash = 0.3;
   }
@@ -179,7 +232,7 @@ class BoardRenderer extends ChangeNotifier {
     final praise = praiseFor(event.combo);
     if (praise != null) {
       // One cheer at a time: a newer, bigger one replaces the last.
-      _popups.removeWhere((p) => p.y == _praiseRow);
+      _removePopups((p) => p.y == _praiseRow);
       final step = min(event.combo - 2, _praiseColors.length - 1);
       _popups.add(_Popup(
         '$praise\nKOMBO x${event.combo}',
@@ -191,6 +244,12 @@ class BoardRenderer extends ChangeNotifier {
   }
 
   static const double _praiseRow = 118;
+
+  void _removePopups(bool Function(_Popup) test) => _popups.removeWhere((p) {
+        if (!test(p)) return false;
+        p.dispose();
+        return true;
+      });
 
   /// Wood splintered.
   void splinter(List<ClearedGrain> grains) {
@@ -233,7 +292,7 @@ class BoardRenderer extends ChangeNotifier {
     for (final p in _popups) {
       p.age++;
     }
-    _popups.removeWhere((p) => p.age > _Popup.life);
+    _removePopups((p) => p.age > _Popup.life);
     shake = shake < 0.3 ? 0 : shake * 0.88;
     flash = flash < 0.02 ? 0 : flash * 0.82;
   }
@@ -379,6 +438,7 @@ class BoardRenderer extends ChangeNotifier {
     _disposed = true;
     image?.dispose();
     _bombImage?.dispose();
+    _removePopups((_) => true);
     _fx.dispose();
     super.dispose();
   }
@@ -451,31 +511,7 @@ class BoardPainter extends CustomPainter {
     for (final popup in renderer._popups) {
       final left = _Popup.life - popup.age;
       final alpha = left > 20 ? 1.0 : max(0.0, left / 20);
-      final text = TextPainter(
-        text: TextSpan(
-          text: popup.text,
-          style: TextStyle(
-            fontFamily: 'Pixel',
-            fontSize: popup.size,
-            height: 0.95,
-            color: popup.color.withValues(alpha: alpha),
-            shadows: [
-              for (final offset in const [
-                Offset(3, 3),
-                Offset(-2, -2),
-                Offset(2, -2),
-                Offset(-2, 2),
-              ])
-                Shadow(
-                  color: kInk.withValues(alpha: alpha),
-                  offset: offset,
-                ),
-            ],
-          ),
-        ),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: size.width);
+      final image = popup.render(size.width);
       // Pops in with an overshoot, then drifts upwards.
       final pop = popup.age >= 14
           ? 1.0
@@ -484,8 +520,21 @@ class BoardPainter extends CustomPainter {
         ..save()
         ..translate(size.width / 2, popup.y * s - popup.age * 0.7)
         ..scale(0.3 + 0.7 * pop);
-      text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
-      canvas.restore();
+      final drawn = popup.drawnSize;
+      canvas
+        ..drawImageRect(
+          image,
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: drawn.width,
+            height: drawn.height,
+          ),
+          Paint()
+            ..filterQuality = FilterQuality.low
+            ..color = Colors.white.withValues(alpha: alpha),
+        )
+        ..restore();
     }
     canvas.restore();
   }

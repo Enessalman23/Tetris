@@ -1,4 +1,4 @@
-# Kum Seli
+# Dune Drop Puzzle
 
 Düşen blokların kum tanelerine dönüştüğü bir mobil bulmaca oyunu (Flutter, Android).
 

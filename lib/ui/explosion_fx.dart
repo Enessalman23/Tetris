@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -618,24 +619,39 @@ class ExplosionFx {
     _sprites(canvas, s, _Kind.glow, BlendMode.plus);
     _sparks(canvas, s);
     _lightningBolts(canvas, s);
+    _ringsGlow(canvas, s);
+  }
+
+  // Soft edges are layered strokes: a blur mask costs an offscreen pass for
+  // every shape and made the frame rate dip.
+  void _ringsGlow(Canvas canvas, double s) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..blendMode = BlendMode.plus;
     for (final r in _rings) {
       if (r.delay > 0) continue;
       final t = r.age / _Ring.life;
       final radius = (6 + 62 * (1 - pow(1 - t, 3))) * s;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(r.x * s, r.y * s),
-          width: radius * 2,
-          height: radius * 0.9,
-        ),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..blendMode = BlendMode.plus
-          ..strokeWidth = (1 - t) * 7 * s + 1
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 * s)
-          ..color = Color.lerp(r.color, Colors.white, 0.5)!
-              .withValues(alpha: (1 - t) * 0.8),
+      final oval = Rect.fromCenter(
+        center: Offset(r.x * s, r.y * s),
+        width: radius * 2,
+        height: radius * 0.9,
       );
+      final width = (1 - t) * 7 * s + 1;
+      final color = Color.lerp(r.color, Colors.white, 0.5)!;
+      canvas
+        ..drawOval(
+          oval,
+          paint
+            ..strokeWidth = width + 5 * s
+            ..color = color.withValues(alpha: (1 - t) * 0.22),
+        )
+        ..drawOval(
+          oval,
+          paint
+            ..strokeWidth = width
+            ..color = color.withValues(alpha: (1 - t) * 0.65),
+        );
     }
   }
 
@@ -678,57 +694,113 @@ class ExplosionFx {
     );
   }
 
+  // Grains and sparks are collected into one triangle list each, so hundreds
+  // of them cost a single draw call.
+  final Float32List _corners = Float32List(_maxParticles * 12);
+  final Int32List _tints = Int32List(_maxParticles * 6);
+  int _quads = 0;
+
+  /// Adds a four sided shape, its corners given in order.
+  void _quad(
+    double ax,
+    double ay,
+    double bx,
+    double by,
+    double cx,
+    double cy,
+    double dx,
+    double dy,
+    int tint,
+  ) {
+    var i = _quads * 12;
+    for (final v in [ax, ay, bx, by, cx, cy, ax, ay, cx, cy, dx, dy]) {
+      _corners[i++] = v;
+    }
+    _tints.fillRange(_quads * 6, _quads * 6 + 6, tint);
+    _quads++;
+  }
+
+  static int _tint(Color color, double alpha) =>
+      ((alpha.clamp(0.0, 1.0) * 255).round() << 24) |
+      (color.toARGB32() & 0xFFFFFF);
+
+  void _flush(Canvas canvas, BlendMode blend) {
+    if (_quads == 0) return;
+    final vertices = ui.Vertices.raw(
+      VertexMode.triangles,
+      Float32List.sublistView(_corners, 0, _quads * 12),
+      colors: Int32List.sublistView(_tints, 0, _quads * 6),
+    );
+    // BlendMode.dst keeps the colour of each corner.
+    canvas.drawVertices(vertices, BlendMode.dst, Paint()..blendMode = blend);
+    vertices.dispose();
+    _quads = 0;
+  }
+
   void _debris(Canvas canvas, double s) {
-    final paint = Paint();
     for (final p in _particles) {
       final grain = p.kind == _Kind.debris || p.kind == _Kind.swirl;
       if (!grain || p.delay > 0) continue;
       final fade = p.kind == _Kind.swirl ? 1.0 : min(1.0, p.life / 16);
-      paint.color = p.color.withValues(alpha: fade);
-      final d = p.size * s;
-      canvas.drawRect(Rect.fromLTWH(p.x * s, p.y * s, d, d), paint);
+      final x = p.x * s, y = p.y * s, d = p.size * s;
+      _quad(x, y, x + d, y, x + d, y + d, x, y + d, _tint(p.color, fade));
     }
+    _flush(canvas, BlendMode.srcOver);
   }
 
   void _sparks(Canvas canvas, double s) {
-    final paint = Paint()
-      ..blendMode = BlendMode.plus
-      ..strokeCap = StrokeCap.round;
     for (final p in _particles) {
       if (p.kind != _Kind.spark || p.delay > 0) continue;
       final t = p.life / p.maxLife;
-      final head = Offset(p.x * s, p.y * s);
-      paint
-        ..color = p.color.withValues(alpha: t)
-        ..strokeWidth = p.size * s * (0.5 + t);
-      canvas.drawLine(head, head - Offset(p.vx, p.vy) * (s * 2.2), paint);
+      final half = p.size * s * (0.5 + t) / 2;
+      // Unit vector along the flight, for a streak trailing behind the head.
+      final speed = sqrt(p.vx * p.vx + p.vy * p.vy);
+      final ux = speed > 0 ? p.vx / speed : 1.0;
+      final uy = speed > 0 ? p.vy / speed : 0.0;
+      final length = speed * s * 2.2;
+      final hx = p.x * s + ux * half, hy = p.y * s + uy * half;
+      final tx = p.x * s - ux * (length + half);
+      final ty = p.y * s - uy * (length + half);
+      final ox = -uy * half, oy = ux * half;
+      _quad(hx + ox, hy + oy, hx - ox, hy - oy, tx - ox, ty - oy, tx + ox,
+          ty + oy, _tint(p.color, t));
     }
+    _flush(canvas, BlendMode.plus);
   }
 
   void _lightningBolts(Canvas canvas, double s) {
+    // Bolts of the same age look alike, so each group is one path.
+    final paths = <(int, Color), Path>{};
     for (final b in _bolts) {
       // Flickers while it fades.
       if (b.delay > 0 || b.age % 5 == 3) continue;
-      final t = 1 - b.age / _Bolt.life;
-      final path = Path()
-        ..addPolygon([for (final p in b.points) p * s], false);
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.bevel
-        ..blendMode = BlendMode.plus;
+      paths
+          .putIfAbsent((b.age, b.color), Path.new)
+          .addPolygon([for (final p in b.points) p * s], false);
+    }
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.bevel
+      ..blendMode = BlendMode.plus;
+    for (final MapEntry(key: (age, color), value: path) in paths.entries) {
+      final t = 1 - age / _Bolt.life;
       canvas
         ..drawPath(
           path,
           paint
-            ..strokeWidth = 6 * s * t
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * s)
-            ..color = b.color.withValues(alpha: t),
+            ..strokeWidth = 9 * s * t
+            ..color = color.withValues(alpha: t * 0.22),
+        )
+        ..drawPath(
+          path,
+          paint
+            ..strokeWidth = 4.5 * s * t
+            ..color = color.withValues(alpha: t * 0.55),
         )
         ..drawPath(
           path,
           paint
             ..strokeWidth = 1.4 * s
-            ..maskFilter = null
             ..color = Colors.white.withValues(alpha: t),
         );
     }

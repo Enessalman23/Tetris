@@ -89,7 +89,7 @@ class _KumSeliAppState extends State<KumSeliApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Kum Seli',
+        title: 'Dune Drop Puzzle',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
