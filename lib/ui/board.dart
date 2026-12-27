@@ -78,6 +78,14 @@ class BoardRenderer extends ChangeNotifier {
 
   void celebrate() => _fx.celebrate();
 
+  /// Puts the fire out for a second chance.
+  void revive() {
+    _burning = null;
+    _popups.clear();
+    shake = 8;
+    flash = 0.3;
+  }
+
   /// Row the fire has reached; grains below it are alight.
   double get _fireRow {
     final t = min(1.0, _burning! / kBurnSteps);
@@ -192,11 +200,11 @@ class BoardRenderer extends ChangeNotifier {
 
   void fizz(List<ClearedGrain> grains) => _fx.fizz(grains);
 
-  /// The floor of relax mode opened.
-  void drain(List<ClearedGrain> grains) {
+  /// Sand was let out: the floor of relax mode, or a second chance.
+  void drain(List<ClearedGrain> grains, [String message = 'TABAN AÇILDI']) {
     _fx.chips(grains);
     shake = 12;
-    _popups.add(_Popup('TABAN AÇILDI', 150, size: 36));
+    _popups.add(_Popup(message, 150, size: 36));
   }
 
   void rumble() => shake = max(shake, 9);

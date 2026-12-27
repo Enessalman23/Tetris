@@ -587,6 +587,17 @@ class SandWorld {
     return out;
   }
 
+  /// Removes everything above [row] except stones and wood.
+  List<ClearedGrain> clearAbove(int row) {
+    final out = <ClearedGrain>[];
+    for (var i = 0; i < row * width; i++) {
+      final cell = cells[i];
+      if (cell != kEmpty && cell != kStone && cell != kWood) _destroy(i, out);
+    }
+    _wakeAll();
+    return out;
+  }
+
   /// Removes the given grains, and any wood platform touching them.
   List<ClearedGrain> explode(List<int> indices) {
     _wakeAll();

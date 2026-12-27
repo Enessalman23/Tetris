@@ -58,5 +58,6 @@ const List<Achievement> kAchievements = [
   Achievement('daily', 'Günün Kumu', 'Bir günlük görev bitir', 1, _daily),
   Achievement('dunes', 'Kumulları Aştın', '10 seviye kazan', 10, _levels),
   Achievement('storm', 'Fırtınayı Dindirdin', '50 seviye kazan', 50, _levels),
+  Achievement('master', 'Altın Çölün Efendisi', '60 seviye kazan', 60, _levels),
   Achievement('stars', 'Yıldız Avcısı', '75 yıldız topla', 75, _stars),
 ];

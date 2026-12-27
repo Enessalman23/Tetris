@@ -27,7 +27,8 @@ void main() {
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('menu, classic game and winning level 1', (tester) async {
-    await app.main();
+    // No ads or notification dialog: nothing may cover the game here.
+    await app.start();
     await wait(tester, 2000);
 
     // Classic: play several pieces while recording frame times.

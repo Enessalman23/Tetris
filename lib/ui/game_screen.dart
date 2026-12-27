@@ -4,14 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../game/achievements.dart';
+import '../game/economy.dart';
 import '../game/level.dart';
 import '../game/levels.dart';
 import '../game/pieces.dart';
 import '../game/sand_world.dart';
 import '../game/session.dart';
+import '../services/ads.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
 import 'board.dart';
+import 'booster_icon.dart';
 import 'widgets.dart';
 
 /// About 1.3 seconds between winning or losing and the end screen.
@@ -54,6 +57,20 @@ class GameScreenState extends State<GameScreen>
   /// How much of this game has already been added to the lifetime totals.
   int _savedClears = 0;
   int _savedBombs = 0;
+  int _savedPieces = 0;
+
+  /// Coins this game has paid so far; [_doubled] once an ad doubled them.
+  int _earned = 0;
+  bool _doubled = false;
+
+  /// Whether this game already counts as finished for missions and ads.
+  bool _counted = false;
+
+  /// Waiting for an ad to close.
+  bool _busy = false;
+
+  /// A booster the player has run out of and is offered to buy.
+  Booster? _offer;
   int _lastFizz = 0;
   late final BoardRenderer _renderer = BoardRenderer(session);
   late final Ticker _ticker = createTicker(_onTick);
@@ -76,12 +93,19 @@ class GameScreenState extends State<GameScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_renderer.loadTextures());
+    Ads.instance.loaded.addListener(_adLoaded);
     _ticker.start();
+  }
+
+  /// The end screen offers its ad buttons as soon as an ad is there.
+  void _adLoaded() {
+    if (_showEnd) setState(() {});
   }
 
   @override
   void dispose() {
     _saveTotals();
+    Ads.instance.loaded.removeListener(_adLoaded);
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _renderer.dispose();
@@ -129,6 +153,11 @@ class GameScreenState extends State<GameScreen>
     final bombs = session.bombsUsed - _savedBombs;
     _savedClears = session.clears;
     _savedBombs = session.bombsUsed;
+    widget.storage
+      ..addTally(Tally.drops, session.piecesUsed - _savedPieces)
+      ..addTally(Tally.clears, clears)
+      ..addTally(Tally.bombs, bombs);
+    _savedPieces = session.piecesUsed;
     if (clears > 0) unawaited(widget.storage.addClears(clears));
     if (bombs > 0) unawaited(widget.storage.addBombs(bombs));
   }
@@ -161,7 +190,9 @@ class GameScreenState extends State<GameScreen>
         }
       case DrainEvent():
         Sfx.play('rise');
-        _renderer.drain(event.grains);
+        session.mode == GameMode.relax
+            ? _renderer.drain(event.grains)
+            : _renderer.drain(event.grains, 'İKİNCİ ŞANS');
       case RiseEvent():
         Sfx.play('rise');
         _renderer.rumble();
@@ -198,22 +229,98 @@ class GameScreenState extends State<GameScreen>
     }
     final storage = widget.storage;
     final level = widget.level;
+    var coins = 0;
     switch (session.mode) {
       case GameMode.classic:
         unawaited(storage.saveScore(session.score));
+        coins = scoreCoins(session.score);
       case GameMode.challenge:
         if (won) {
           _stars = level!.starsFor(session.piecesUsed);
+          coins = levelCoins(_stars, storage.starsOf(level.id));
           unawaited(storage.saveStars(level.id, _stars));
+          storage.addTally(Tally.wins, 1);
         }
       case GameMode.timeAttack:
         unawaited(storage.saveTimeScore(session.score));
+        coins = scoreCoins(session.score);
       case GameMode.daily:
         unawaited(storage.saveDaily(session.day, session.score));
+        coins = scoreCoins(session.score);
       case GameMode.relax:
         break;
     }
+    // After a revive only what was not paid yet is added.
+    final paid = session.mode == GameMode.challenge ? 0 : _earned;
+    if (coins > paid) {
+      unawaited(storage.addCoins(coins - paid));
+      _earned += coins - paid;
+    }
+    if (!_counted) {
+      _counted = true;
+      storage.addTally(Tally.games, 1);
+      Ads.instance.pacer.gameFinished();
+    }
     _claimAchievements();
+  }
+
+  Future<void> _revive() async {
+    if (_busy || !session.canRevive) return;
+    setState(() => _busy = true);
+    final earned = await Ads.instance.showRewarded();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (!earned) return;
+      session.revive();
+      _renderer.revive();
+      _showEnd = false;
+      _endDelay = 0;
+    });
+  }
+
+  Future<void> _double() async {
+    if (_busy || _doubled) return;
+    setState(() => _busy = true);
+    final earned = await Ads.instance.showRewarded();
+    if (earned) {
+      _doubled = true;
+      await widget.storage.addCoins(_earned);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  /// Leaves the end screen, with an ad first when one is due.
+  Future<void> _after(VoidCallback go) async {
+    if (_busy) return;
+    _busy = true;
+    await Ads.instance.betweenGames();
+    _busy = false;
+    if (mounted) go();
+  }
+
+  void _boost(Booster booster) {
+    if (_paused) return;
+    if (widget.storage.boosters(booster) == 0) {
+      setState(() {
+        _offer = booster;
+        _paused = true;
+      });
+      return;
+    }
+    if (session.useBooster(booster)) {
+      setState(() => widget.storage.takeBooster(booster));
+      _renderer.refresh();
+    }
+  }
+
+  void _closeOffer({bool buy = false}) {
+    final booster = _offer!;
+    setState(() {
+      _offer = null;
+      _paused = false;
+      if (buy && widget.storage.buyBooster(booster)) _boost(booster);
+    });
   }
 
   void _drop() {
@@ -265,7 +372,7 @@ class GameScreenState extends State<GameScreen>
                 ],
               ),
             ),
-            if (_paused) _pauseOverlay(),
+            if (_paused) _offer == null ? _pauseOverlay() : _offerOverlay(),
             if (_showEnd) _endOverlay(),
           ],
         ),
@@ -453,16 +560,103 @@ class GameScreenState extends State<GameScreen>
         child: IgnorePointer(child: OutlineText(text, size: 17)),
       );
 
-  Widget _controls() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-        child: GameButton(
-          label: 'BIRAK',
-          width: 240,
-          height: 60,
-          fontSize: 24,
-          onTap: _drop,
+  Widget _controls() {
+    final drop = GameButton(
+      label: 'BIRAK',
+      width: session.boostersAllowed ? 156 : 240,
+      height: 60,
+      fontSize: 24,
+      onTap: _drop,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (session.boostersAllowed) ...[
+              _boosterButton(Booster.swap),
+              _boosterButton(Booster.water),
+            ],
+            const SizedBox(width: 4),
+            drop,
+            const SizedBox(width: 4),
+            if (session.boostersAllowed) ...[
+              _boosterButton(Booster.bomb),
+              _boosterButton(Booster.rainbow),
+            ],
+          ],
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _boosterButton(Booster booster) {
+    final count = widget.storage.boosters(booster);
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Güçlendirici ${booster.label}, $count adet',
+      excludeSemantics: true,
+      onTap: () => _boost(booster),
+      child: GestureDetector(
+        key: Key('booster_${booster.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Sfx.play('click');
+          _boost(booster);
+        },
+        child: Container(
+          width: 46,
+          height: 56,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            color: kPanelFill,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFB8863B), width: 2),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              BoosterIcon(booster, size: 26),
+              OutlineText(
+                count == 0 ? '+' : '$count',
+                size: 12,
+                color: count == 0 ? kGold : Colors.white,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _offerOverlay() {
+    final booster = _offer!;
+    return _scrim(
+      GamePanel(
+        children: [
+          OutlineText(booster.label, size: 24, color: kGold),
+          const SizedBox(height: 8),
+          BoosterIcon(booster, size: 48),
+          const SizedBox(height: 8),
+          OutlineText(booster.description, size: 15),
+          const SizedBox(height: 8),
+          CoinBadge(widget.storage.coins),
+          const SizedBox(height: 12),
+          GameButton(
+            label: 'AL: ${booster.price} ALTIN',
+            onTap: widget.storage.coins >= booster.price
+                ? () => _closeOffer(buy: true)
+                : null,
+          ),
+          const SizedBox(height: 8),
+          GameButton(label: 'VAZGEÇ', onTap: _closeOffer),
+        ],
+      ),
+    );
+  }
 
   Widget _scrim(Widget child) =>
       ColoredBox(color: const Color(0xB3000000), child: child);
@@ -539,18 +733,50 @@ class GameScreenState extends State<GameScreen>
               'Bugünün en iyisi: ${widget.storage.dailyScore(session.day) ?? 0}',
               size: 16,
             ),
+          if (_earned > 0) ...[
+            const SizedBox(height: 6),
+            OutlineText(
+              '+${_doubled ? _earned * 2 : _earned} altın',
+              size: 18,
+              color: kGold,
+            ),
+          ],
           const SizedBox(height: 16),
+          if (session.canRevive && Ads.instance.rewardedReady) ...[
+            GameButton(
+              label: 'DEVAM ET (REKLAM)',
+              icon: 'ic_play',
+              onTap: _busy ? null : _revive,
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_earned > 0 && !_doubled && Ads.instance.rewardedReady) ...[
+            GameButton(
+              label: '2 KAT ALTIN (REKLAM)',
+              icon: 'ic_coin',
+              onTap: _busy ? null : _double,
+            ),
+            const SizedBox(height: 8),
+          ],
           if (hasNext) ...[
             GameButton(
               label: 'SONRAKİ',
               icon: 'ic_play',
-              onTap: () => _replace(kLevels[level.id]),
+              onTap: () => _after(() => _replace(kLevels[level.id])),
             ),
             const SizedBox(height: 8),
           ],
-          GameButton(label: 'YENİDEN OYNA', icon: 'ic_restart', onTap: _restart),
+          GameButton(
+            label: 'YENİDEN OYNA',
+            icon: 'ic_restart',
+            onTap: () => _after(_restart),
+          ),
           const SizedBox(height: 8),
-          GameButton(label: 'MENÜ', icon: 'ic_home', onTap: _leave),
+          GameButton(
+            label: 'MENÜ',
+            icon: 'ic_home',
+            onTap: () => _after(_leave),
+          ),
         ],
       ),
     );

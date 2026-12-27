@@ -1,6 +1,6 @@
 import 'level.dart';
 
-/// The challenge campaign: five chapters of ten levels.
+/// The challenge campaign: six chapters of ten levels.
 ///
 /// Every level is checked by the solver in `test/levels_test.dart`, so change
 /// numbers or layouts only together with that test.
@@ -10,6 +10,7 @@ const List<String> kChapterNames = [
   'Mor Fırtına',
   'Renk Cümbüşü',
   'Fırtına Gözü',
+  'Altın Çöl',
 ];
 
 const List<LevelDef> kLevels = [
@@ -486,5 +487,99 @@ const List<LevelDef> kLevels = [
     rise: 9,
     pieces: 75,
     layout: ['WW......WW'],
+  ),
+
+  // Chapter 6: everything together.
+  LevelDef(
+    id: 51,
+    name: 'Altın Kapı',
+    goal: GoalType.clears,
+    amount: 4,
+    pieces: 45,
+    layout: ['RRR....BBB'],
+    hint: 'Güçlendiriciler zor anlarda işe yarar.',
+  ),
+  LevelDef(
+    id: 52,
+    name: 'Sıcak Rüzgar',
+    goal: GoalType.score,
+    amount: 1600,
+    wind: 1,
+    windFlips: 4,
+    pieces: 50,
+  ),
+  LevelDef(
+    id: 53,
+    name: 'Ahşap Kule',
+    goal: GoalType.dig,
+    pieces: 55,
+    layout: ['W........W', 'WWbbRRbbWW', 'GGYYGGYYGG'],
+  ),
+  LevelDef(
+    id: 54,
+    name: 'Vaha',
+    goal: GoalType.collect,
+    color: 2,
+    amount: 4500,
+    pieces: 55,
+    layout: ['BBB....BBB', '##......##'],
+  ),
+  LevelDef(
+    id: 55,
+    name: 'Kum Girdabı',
+    goal: GoalType.clears,
+    amount: 5,
+    rise: 7,
+    pieces: 60,
+  ),
+  LevelDef(
+    id: 56,
+    name: 'Gizli Mezar',
+    goal: GoalType.dig,
+    pieces: 60,
+    layout: ['##.WWWW.##', 'yyRRBBRRyy', 'BBGGYYGGBB'],
+  ),
+  LevelDef(
+    id: 57,
+    name: 'Beş Renk Rüzgarı',
+    goal: GoalType.clears,
+    amount: 5,
+    colors: 5,
+    mixed: true,
+    wind: -1,
+    windFlips: 6,
+    pieces: 60,
+  ),
+  LevelDef(
+    id: 58,
+    name: 'Kervan Yolu',
+    goal: GoalType.score,
+    amount: 2400,
+    colors: 5,
+    seconds: 9,
+    rise: 8,
+    pieces: 60,
+    layout: ['##..##..##'],
+  ),
+  LevelDef(
+    id: 59,
+    name: 'Firavunun Hazinesi',
+    goal: GoalType.dig,
+    pieces: 65,
+    colors: 5,
+    layout: ['WW......WW', 'ppRRBBGGpp', 'YYppGGppRR'],
+  ),
+  LevelDef(
+    id: 60,
+    name: 'Altın Çölün Kalbi',
+    goal: GoalType.clears,
+    amount: 8,
+    colors: 5,
+    mixed: true,
+    wind: 1,
+    windFlips: 5,
+    rise: 10,
+    pieces: 80,
+    layout: ['WWW....WWW', '##......##'],
   ),
 ];

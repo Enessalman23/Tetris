@@ -2,18 +2,30 @@
 
 Son güncelleme: 27 Aralık 2026
 
-Kum Seli kişisel veri toplamaz, saklamaz ve kimseyle paylaşmaz.
+Kum Seli'nin kendisi hesap açtırmaz ve skorlarını, altınlarını, ayarlarını yalnızca cihazında tutar.
+Bu kayıtlar uygulamayı kaldırdığında silinir. Android'in yedekleme özelliği açıksa cihazının yedeğine
+dahil olabilir.
 
-- Uygulama internet izni istemez ve internete bağlanmaz.
-- Reklam, analiz ve izleme aracı içermez. Hesap açılmaz.
-- Skorlar, yıldızlar, başarımlar ve ayarlar yalnızca cihazında tutulur. Uygulamayı kaldırdığında silinir.
-  Android'in yedekleme özelliği açıksa bu kayıtlar cihazının yedeğine dahil olabilir.
-- Titreşim, cihazın dokunsal geri bildirimiyle yapılır; ek izin istenmez.
+## Reklamlar
+
+Uygulama Google AdMob ile reklam gösterir. AdMob reklam göstermek, ölçmek ve kötüye kullanımı önlemek
+için reklam kimliği, IP adresi, cihaz bilgileri ve reklamla etkileşim bilgileri gibi verileri toplayıp
+işleyebilir. Avrupa Ekonomik Alanı gibi gereken bölgelerde ilk açılışta izin sorulur; seçimini
+Ayarlar > Reklam İzni'nden değiştirebilirsin. Reklam kimliğini Android ayarlarından silebilirsin.
+
+Google'ın veri kullanımı: https://policies.google.com/technologies/partner-sites
+
+## Bildirimler
+
+Hatırlatma bildirimleri cihazında planlanır; bunun için hiçbir veri gönderilmez. İzin vermeyebilir
+veya Ayarlar > Bildirim'den kapatabilirsin.
 
 Sorular için: https://github.com/Enessalman23/Tetris/issues
 
 ---
 
-**English:** Kum Seli does not collect, store or share any personal data. It has no internet
-permission, ads, analytics or accounts. Scores and settings stay on your device (they may be part
-of your Android device backup) and are removed when you uninstall the app.
+**English:** Kum Seli keeps your scores, coins and settings on your device only. It shows ads with
+Google AdMob, which may collect and process data such as the advertising ID, IP address, device
+information and ad interactions. Where required, consent is asked on first launch and can be changed
+under Settings. Reminder notifications are scheduled on the device and send no data.
+See https://policies.google.com/technologies/partner-sites for how Google uses data.

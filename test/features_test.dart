@@ -315,11 +315,9 @@ void main() {
       await tester.tap(find.bySemanticsLabel('TİTREŞİM: AÇIK'));
       await frames(tester, 5);
       expect(storage.vibrationOn, isFalse);
-      await tester.ensureVisible(find.bySemanticsLabel('Tema Neon'));
+      await tester.tap(find.bySemanticsLabel('BİLDİRİM: AÇIK'));
       await frames(tester, 5);
-      await tester.tap(find.bySemanticsLabel('Tema Neon'));
-      await frames(tester, 5);
-      expect(storage.themeId, 'desert');
+      expect(storage.notifyOn, isFalse);
     });
 
     testWidgets('achievements list opens', (tester) async {

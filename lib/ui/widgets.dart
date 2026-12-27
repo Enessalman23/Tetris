@@ -304,3 +304,93 @@ class GamePanel extends StatelessWidget {
         ),
       );
 }
+
+/// A screen with a title, a way back and scrolling content.
+class GamePage extends StatelessWidget {
+  const GamePage(this.title, {super.key, required this.children, this.trailing});
+
+  final String title;
+  final List<Widget> children;
+
+  /// Shown at the right of the title, e.g. the coins.
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Background(
+          'bg_map',
+          dim: 0.55,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    IconArtButton(
+                      icon: 'ic_home',
+                      label: 'Ana menü',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: OutlineText(title, size: 26, color: kGold),
+                    ),
+                    trailing ?? const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                  children: children,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class GameCard extends StatelessWidget {
+  const GameCard({super.key, required this.child, this.highlight = false});
+
+  final Widget child;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: kPanelFill,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: highlight ? kGold : const Color(0xFF6B4A33),
+            width: 3,
+          ),
+        ),
+        child: child,
+      );
+}
+
+/// The player's coins.
+class CoinBadge extends StatelessWidget {
+  const CoinBadge(this.coins, {super.key, this.size = 20});
+
+  final int coins;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: '$coins altın',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Art('ic_coin', width: size * 1.2, height: size * 1.2),
+            const SizedBox(width: 4),
+            OutlineText('$coins', size: size, color: kGold),
+          ],
+        ),
+      );
+}

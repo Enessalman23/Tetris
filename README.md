@@ -30,13 +30,23 @@ Challenge'da sırasıyla 6., 12., 18., 41. ve 46. seviyede tanıtılır.
 
 - **Klasik:** sonsuz oyun, süre giderek kısalır. Skor arttıkça yenilikler açılır: 300 bomba,
   700 su, 1.000 mor, 1.500 gökkuşağı, 2.500 iki renkli bloklar, 3.500 buz, 5.000 asit.
-- **Challenge:** 5 bölümde 50 seviye. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
+- **Challenge:** 6 bölümde 60 seviye. Hedefler: patlatma, puan, renk toplama, işaretli kumu kazma.
   Kalan blok sayısına göre 1-3 yıldız.
 - **Zamana karşı:** 90 saniyede en yüksek skor.
 - **Günlük görev:** o gün herkese aynı 40 blok.
 - **Rahat mod:** süre yok, oyun bitmez; kum dolunca taban açılır.
 
-12 başarım, yıldızla açılan 5 tema, müzik, ses ve titreşim ayarları vardır.
+13 başarım, müzik, ses, titreşim ve bildirim ayarları vardır.
+
+## Altın, mağaza, reklam, bildirim
+
+- **Altın** seviyelerden, skordan, günlük ödülden, üç günlük görevden ve ödüllü reklamdan kazanılır.
+- **Mağaza:** dört güçlendirici (değiştir, su, bomba, gökkuşağı) ve 8 tema (bazıları yıldızla da açılır).
+  Gerçek parayla satış yoktur.
+- **Reklam:** AdMob; oyunlar arasında seyrek geçiş reklamı (en az 3 oyun ve 2 dakika arayla), ikinci
+  şans, iki kat altın ve bedava altın için ödüllü reklam. Kimlikler şu an Google'ın test kimlikleridir
+  (`lib/services/ads.dart`, `AndroidManifest.xml`).
+- **Bildirim:** ilk açılışta izin istenir; 7 gün boyunca akşam 19:00 için yerel hatırlatma kurulur.
 
 ## Kum fiziği
 

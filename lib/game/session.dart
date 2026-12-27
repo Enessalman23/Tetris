@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'economy.dart';
 import 'level.dart';
 import 'pieces.dart';
 import 'sand_world.dart';
@@ -38,6 +39,10 @@ const int kDailyPieces = 40;
 
 /// Grains the floor rises by in levels with rising sand.
 const int kRiseRows = 8;
+
+/// A revive wipes the sand above this row, and grants pieces if none are left.
+const int kReviveRow = kBoardHeight ~/ 2 + 16;
+const int kRevivePieces = 5;
 
 /// Number that identifies the puzzle of a calendar day, e.g. 20261227.
 int dayNumber(DateTime date) =>
@@ -278,8 +283,74 @@ class GameSession {
   bool get isSettled => _settled && flashing.isEmpty;
 
   /// How many pieces may be dropped in all, or null when unlimited.
-  int? get pieceLimit =>
-      level?.pieces ?? (mode == GameMode.daily ? kDailyPieces : null);
+  int? get pieceLimit {
+    final base =
+        level?.pieces ?? (mode == GameMode.daily ? kDailyPieces : null);
+    return base == null ? null : base + extraPieces;
+  }
+
+  /// Pieces granted by a revive.
+  int extraPieces = 0;
+
+  /// Whether the second chance of this game has been taken.
+  bool revived = false;
+
+  /// A lost classic game or level can be picked up again, once.
+  bool get canRevive =>
+      status == GameStatus.lost &&
+      !revived &&
+      (mode == GameMode.classic || mode == GameMode.challenge) &&
+      (endReason == EndReason.overflow || endReason == EndReason.outOfPieces);
+
+  /// Takes the second chance: makes room, or hands out more pieces.
+  void revive() {
+    if (!canRevive) return;
+    revived = true;
+    if (endReason == EndReason.overflow) {
+      _events.add(DrainEvent(world.clearAbove(kReviveRow)));
+    }
+    if (piecesLeft == 0) extraPieces += kRevivePieces;
+    world.broken.clear();
+    world.dissolved.clear();
+    status = GameStatus.playing;
+    endReason = null;
+    bomb = null;
+    flashing = const [];
+    combo = 0;
+    _dropQueued = false;
+    _settled = false;
+    _resetAimTimer();
+  }
+
+  /// Boosters stay out of the daily puzzle, which is the same for everyone.
+  bool get boostersAllowed => mode != GameMode.daily;
+
+  /// Changes the aimed piece. Returns false when it would change nothing.
+  bool useBooster(Booster booster) {
+    if (status != GameStatus.playing ||
+        !boostersAllowed ||
+        flashing.isNotEmpty ||
+        bomb != null ||
+        piecesLeft == 0) {
+      return false;
+    }
+    final special = switch (booster) {
+      Booster.swap => null,
+      Booster.water => Special.water,
+      Booster.bomb => Special.bomb,
+      Booster.rainbow => Special.rainbow,
+    };
+    if (special == null) {
+      current = upcoming.first;
+      upcoming = [...upcoming.skip(1), _deal()];
+    } else {
+      if (current.special == special) return false;
+      current = Piece.special(special, current.shape, current.rotation);
+    }
+    moveTo(pieceX);
+    _resetAimTimer();
+    return true;
+  }
 
   int get piecesLeft {
     final limit = pieceLimit;
@@ -673,6 +744,7 @@ class GameSession {
       ..clears = clears
       ..collected = collected
       ..piecesUsed = piecesUsed
+      ..extraPieces = extraPieces
       ..combo = combo
       ..timeLeft = timeLeft
       .._risenAt = _risenAt

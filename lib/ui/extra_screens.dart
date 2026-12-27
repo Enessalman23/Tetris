@@ -4,75 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../game/achievements.dart';
 import '../game/session.dart';
+import '../services/ads.dart';
+import '../services/notifier.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
 import 'game_screen.dart';
-import 'themes.dart';
 import 'widgets.dart';
-
-/// A screen with a title, a way back and scrolling content.
-class _Page extends StatelessWidget {
-  const _Page(this.title, {required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Background(
-          'bg_map',
-          dim: 0.55,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    IconArtButton(
-                      icon: 'ic_home',
-                      label: 'Ana menü',
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                    Expanded(
-                      child: OutlineText(title, size: 26, color: kGold),
-                    ),
-                    const SizedBox(width: 48),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  children: children,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child, this.highlight = false});
-
-  final Widget child;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: kPanelFill,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: highlight ? kGold : const Color(0xFF6B4A33),
-            width: 3,
-          ),
-        ),
-        child: child,
-      );
-}
 
 /// Time attack, the daily puzzle and relax mode.
 class ModesScreen extends StatefulWidget {
@@ -93,7 +30,7 @@ class _ModesScreenState extends State<ModesScreen> {
   }
 
   Widget _mode(String label, String description, String note, GameMode mode) =>
-      _Card(
+      GameCard(
         child: Column(
           children: [
             GameButton(label: label, onTap: () => _play(mode)),
@@ -111,7 +48,7 @@ class _ModesScreenState extends State<ModesScreen> {
   Widget build(BuildContext context) {
     final storage = widget.storage;
     final today = storage.dailyScore(dayNumber(DateTime.now()));
-    return _Page(
+    return GamePage(
       'MODLAR',
       children: [
         _mode(
@@ -146,13 +83,13 @@ class AchievementsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final owned = storage.achievements;
     final progress = storage.progress();
-    return _Page(
+    return GamePage(
       'BAŞARIMLAR',
       children: [
         OutlineText('${owned.length}/${kAchievements.length}', size: 18),
         const SizedBox(height: 10),
         for (final a in kAchievements)
-          _Card(
+          GameCard(
             highlight: owned.contains(a.id),
             child: Row(
               children: [
@@ -191,7 +128,7 @@ class AchievementsScreen extends StatelessWidget {
   }
 }
 
-/// Sound, music, vibration and the colour theme.
+/// Sound, music, vibration, reminders and ad consent.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.storage});
 
@@ -202,6 +139,13 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  Future<void> _setNotify(bool on) async {
+    await widget.storage.setNotify(on);
+    // Switching on asks again in case the first answer was no.
+    if (on) await Notifier.instance.requestPermission();
+    await Notifier.instance.refresh(widget.storage);
+  }
+
   Widget _switch(String name, bool on, void Function(bool) set) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Center(
@@ -212,57 +156,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
 
-  Widget _theme(GameTheme theme) {
-    final storage = widget.storage;
-    final open = storage.totalStars >= theme.stars;
-    final chosen = storage.themeId == theme.id;
-    void choose() {
-      Sfx.play('click');
-      setState(() {
-        applyTheme(theme);
-        unawaited(storage.setTheme(theme.id));
-      });
-    }
-
-    return Semantics(
-      button: true,
-      enabled: open,
-      selected: chosen,
-      label: 'Tema ${theme.name}',
-      excludeSemantics: true,
-      onTap: open ? choose : null,
-      child: GestureDetector(
-        onTap: open ? choose : null,
-        child: _Card(
-          highlight: chosen,
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlineText(
-                  open ? theme.name : '${theme.name} (${theme.stars} yıldız)',
-                  size: 18,
-                  align: TextAlign.left,
-                ),
-              ),
-              if (!open) const Art('ic_lock', width: 22, height: 22),
-              for (final color in theme.sand)
-                Container(
-                  width: 18,
-                  height: 18,
-                  margin: const EdgeInsets.only(left: 4),
-                  color: color.withValues(alpha: open ? 1 : 0.35),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final storage = widget.storage;
-    return _Page(
+    return GamePage(
       'AYARLAR',
       children: [
         _switch('SES', storage.soundOn, (on) {
@@ -277,10 +174,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Sfx.vibration = on;
           unawaited(storage.setVibration(on));
         }),
-        const SizedBox(height: 12),
-        const OutlineText('TEMA', size: 20, color: kGold),
-        const SizedBox(height: 8),
-        for (final theme in kThemes) _theme(theme),
+        _switch('BİLDİRİM', storage.notifyOn, (on) {
+          unawaited(_setNotify(on));
+        }),
+        if (Ads.instance.hasPrivacyOptions)
+          Center(
+            child: GameButton(
+              label: 'REKLAM İZNİ',
+              onTap: () => unawaited(Ads.instance.showPrivacyOptions()),
+            ),
+          ),
       ],
     );
   }

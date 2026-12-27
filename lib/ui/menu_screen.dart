@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../game/session.dart';
 import '../services/storage.dart';
 import 'extra_screens.dart';
 import 'game_screen.dart';
 import 'level_screen.dart';
+import 'rewards_screen.dart';
+import 'shop_screen.dart';
 import 'widgets.dart';
 
 class MenuScreen extends StatefulWidget {
@@ -50,7 +53,8 @@ class _MenuScreenState extends State<MenuScreen>
             'BOMBA uçurur, SU düzleştirir, GÖKKUŞAĞI her renge uyar.\n\n'
             'BUZ sonradan çözülür, ASİT kumu ve tahtayı eritir.\n\n'
             'Aynı renk kum sol duvardan sağ duvara ulaşınca patlar.\n\n'
-            'Kum kırmızı çizgiyi geçerse oyun biter.',
+            'Kum kırmızı çizgiyi geçerse oyun biter.\n\n'
+            'Güçlendiricileri mağazadan altınla alırsın.',
             size: 16,
           ),
           const SizedBox(height: 16),
@@ -75,7 +79,13 @@ class _MenuScreenState extends State<MenuScreen>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: CoinBadge(widget.storage.coins),
+                    ),
+                  ),
                   AnimatedBuilder(
                     animation: _float,
                     builder: (_, child) => Transform.translate(
@@ -85,7 +95,7 @@ class _MenuScreenState extends State<MenuScreen>
                       ),
                       child: child,
                     ),
-                    child: const Art('emblem', width: 150, height: 150),
+                    child: const Art('emblem', width: 120, height: 120),
                   ),
                   const OutlineText('KUM SELİ', size: 52, color: kGold),
                   const SizedBox(height: 16),
@@ -104,6 +114,21 @@ class _MenuScreenState extends State<MenuScreen>
                   GameButton(
                     label: 'MODLAR',
                     onTap: () => _go(ModesScreen(storage: widget.storage)),
+                  ),
+                  const SizedBox(height: 10),
+                  GameButton(
+                    label: 'MAĞAZA',
+                    icon: 'ic_shop',
+                    onTap: () => _go(ShopScreen(storage: widget.storage)),
+                  ),
+                  const SizedBox(height: 10),
+                  GameButton(
+                    // A mark when a reward is waiting to be picked up.
+                    label: widget.storage.hasGifts(dayNumber(DateTime.now()))
+                        ? 'GÖREVLER (!)'
+                        : 'GÖREVLER',
+                    icon: 'ic_star',
+                    onTap: () => _go(RewardsScreen(storage: widget.storage)),
                   ),
                   const SizedBox(height: 10),
                   GameButton(
