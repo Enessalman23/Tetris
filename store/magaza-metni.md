@@ -23,7 +23,7 @@ ulaştığında sıra patlar ve üstündekiler aşağı akar.
 
 **Kategori:** Bulmaca
 **İçerik derecelendirmesi:** anketi Play Console'da doldur (şiddet ve sohbet yok; uygulama içi satın alma ve reklam var). Hedef kitle: 13 yaş ve üstü.
-**Gizlilik politikası adresi:** https://github.com/Enessalman23/Tetris/blob/main/docs/gizlilik.md
+**Gizlilik politikası adresi:** https://gist.github.com/Enessalman23/439c19e1a8666f959fc8ff436ca2db1c (docs/gizlilik.md değişirse burayı da güncelle)
 **Veri güvenliği formu:** AdMob nedeniyle veri toplanıyor/paylaşılıyor (reklam kimliği, yaklaşık konum (IP), uygulama etkileşimleri, tanılama).
 Google'ın güncel listesi: https://developers.google.com/admob/android/privacy/play-data-disclosure
 **Reklam içeriyor:** Evet.

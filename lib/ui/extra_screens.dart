@@ -283,7 +283,7 @@ class PrivacyScreen extends StatelessWidget {
           ),
           _part(
             say('İLETİŞİM', 'CONTACT'),
-            'github.com/Enessalman23/Tetris/issues',
+            'salmanenes55@gmail.com',
           ),
         ],
       );

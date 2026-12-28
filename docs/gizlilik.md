@@ -1,6 +1,6 @@
 # Dune Drop Puzzle gizlilik politikası
 
-Son güncelleme: 28 Aralık 2026
+Son güncelleme: 29 Aralık 2026
 
 Dune Drop Puzzle'ın kendisi hesap açtırmaz ve skorlarını, altınlarını, ayarlarını yalnızca cihazında tutar.
 Bu kayıtlar uygulamayı kaldırdığında silinir. Android'in yedekleme özelliği açıksa cihazının yedeğine
@@ -25,7 +25,7 @@ uygulama yalnızca satın alımın yapıldığını öğrenir ve bunu cihazında
 Hatırlatma bildirimleri cihazında planlanır; bunun için hiçbir veri gönderilmez. İzin vermeyebilir
 veya Ayarlar > Bildirim'den kapatabilirsin.
 
-Sorular için: https://github.com/Enessalman23/Tetris/issues
+Sorular için: salmanenes55@gmail.com
 
 ---
 
@@ -35,3 +35,4 @@ information and ad interactions. Where required, consent is asked on first launc
 under Settings. The optional "remove ads" purchase is handled by Google Play; the app never sees
 payment details and only stores on the device that it was bought. Reminder notifications are scheduled on the device and send no data.
 See https://policies.google.com/technologies/partner-sites for how Google uses data.
+Contact: salmanenes55@gmail.com
