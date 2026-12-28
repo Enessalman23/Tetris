@@ -318,6 +318,8 @@ void main() {
       await frames(tester, 200);
 
       flood(game);
+      // The dealt piece differs from run to run and so would the time it pours.
+      game.current = const Piece(1, 3);
       await tester.tap(find.bySemanticsLabel('BIRAK'));
       await frames(tester, kBurnSteps + 80);
       expect(game.status, GameStatus.lost);

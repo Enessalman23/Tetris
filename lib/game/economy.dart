@@ -52,17 +52,17 @@ class Mission {
 /// One row per kind of mission, so a day never asks the same thing twice.
 const List<List<Mission>> _missionPool = [
   [
-    Mission(Tally.drops, 30, 40, '30 blok bırak'),
-    Mission(Tally.drops, 60, 70, '60 blok bırak'),
+    Mission(Tally.drops, 60, 40, '60 blok bırak'),
+    Mission(Tally.drops, 120, 70, '120 blok bırak'),
   ],
   [
-    Mission(Tally.clears, 5, 50, '5 sıra patlat'),
-    Mission(Tally.clears, 12, 100, '12 sıra patlat'),
+    Mission(Tally.clears, 15, 50, '15 sıra patlat'),
+    Mission(Tally.clears, 30, 100, '30 sıra patlat'),
   ],
   [
-    Mission(Tally.games, 3, 40, '3 oyun bitir'),
-    Mission(Tally.wins, 2, 80, '2 seviye kazan'),
-    Mission(Tally.bombs, 2, 60, '2 bomba kullan'),
+    Mission(Tally.games, 5, 40, '5 oyun bitir'),
+    Mission(Tally.wins, 3, 80, '3 seviye kazan'),
+    Mission(Tally.bombs, 4, 60, '4 bomba kullan'),
   ],
 ];
 

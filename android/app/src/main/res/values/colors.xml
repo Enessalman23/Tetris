@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The night sky behind the opening screen, so nothing flashes white. -->
+    <color name="splash">#171020</color>
+</resources>

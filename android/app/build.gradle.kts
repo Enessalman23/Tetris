@@ -29,8 +29,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.enessalman.kum_seli"
+        // The name the game has on Google Play; it can never change there.
+        // The code keeps its older package (the namespace above).
+        applicationId = "com.enessalman.dune_drop"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

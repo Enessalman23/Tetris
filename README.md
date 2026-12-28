@@ -38,14 +38,18 @@ Challenge'da sırasıyla 6., 12., 18., 41. ve 46. seviyede tanıtılır.
 
 13 başarım, müzik, ses, titreşim ve bildirim ayarları vardır.
 
+İlk oyunda kısa bir öğretici çıkar. Dil cihaza göre Türkçe ya da İngilizce açılır, Ayarlar'dan
+değiştirilir (metinler `lib/l10n.dart`). Her temanın kendi renkleri, arka planı ve kum dokusu vardır.
+
 ## Altın, mağaza, reklam, bildirim
 
 - **Altın** seviyelerden, skordan, günlük ödülden, üç günlük görevden ve ödüllü reklamdan kazanılır.
 - **Mağaza:** dört güçlendirici (değiştir, su, bomba, gökkuşağı) ve 8 tema (bazıları yıldızla da açılır).
-  Gerçek parayla satış yoktur.
-- **Reklam:** AdMob; oyunlar arasında seyrek geçiş reklamı (en az 3 oyun ve 2 dakika arayla), ikinci
-  şans, iki kat altın ve bedava altın için ödüllü reklam. Kimlikler şu an Google'ın test kimlikleridir
-  (`lib/services/ads.dart`, `AndroidManifest.xml`).
+  Gerçek parayla tek satış "Reklamları kaldır"dır (`remove_ads`, tek seferlik; Google Play
+  Faturalandırma). Ürün Play Console'da tanımlanmadan düğme pasif kalır.
+- **Reklam:** AdMob; oyunlar arasında seyrek geçiş reklamı (en az 3 oyun ve 2 dakika arayla; satın
+  alımla kalkar), ikinci şans, iki kat altın ve bedava altın için isteğe bağlı ödüllü reklam. Gerçek kimlikler yalnızca yayın
+  derlemesinde kullanılır; elle denenecek APK `--dart-define=TEST_ADS=true` ile derlenir.
 - **Bildirim:** ilk açılışta izin istenir; 7 gün boyunca akşam 19:00 için yerel hatırlatma kurulur.
 
 ## Kum fiziği
@@ -57,10 +61,11 @@ kayma, sert düşüşte sıçrama, hareketsiz taş engeller. Saf Dart olduğu i�
 
 ```sh
 flutter pub get
-flutter test                      # fizik, kurallar, arayüz ve 50 seviyenin kazanılabilirliği
+flutter test                      # fizik, kurallar, arayüz ve 60 seviyenin kazanılabilirliği
 flutter drive --profile --driver=test_driver/integration_test.dart \
   --target=integration_test/app_test.dart     # cihazda uçtan uca test
-flutter build apk --release
+flutter build apk --release --dart-define=TEST_ADS=true   # kendi telefonunda denemek için
+flutter build appbundle           # mağaza paketi, gerçek reklamlarla
 dart run tool/solve_all.dart      # otomatik oyuncunun her seviyedeki sonucu
 node tool/make_sfx.mjs            # ses efektlerini yeniden üretir
 node tool/make_music.mjs          # arka plan müziğini yeniden üretir

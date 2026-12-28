@@ -1,6 +1,8 @@
 /// Which notifications to leave behind for the coming week.
 library;
 
+import '../l10n.dart';
+
 /// Hour of the day, in the phone's time, a reminder arrives.
 const int kReminderHour = 19;
 
@@ -26,7 +28,7 @@ List<Reminder> planReminders(DateTime now) => [
         Reminder(
           day,
           DateTime(now.year, now.month, now.day + day, kReminderHour),
-          _messages[(day - 1) % _messages.length].$1,
-          _messages[(day - 1) % _messages.length].$2,
+          tr(_messages[(day - 1) % _messages.length].$1),
+          tr(_messages[(day - 1) % _messages.length].$2),
         ),
     ];

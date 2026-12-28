@@ -72,6 +72,20 @@ class Storage {
 
   Future<void> setAskedNotify() => _prefs.setBool('asked_notify', true);
 
+  /// 'tr' or 'en' once chosen; null follows the phone.
+  String? get language => _prefs.getString('language');
+
+  Future<void> setLanguage(String code) => _prefs.setString('language', code);
+
+  /// Bought once: no ads between games.
+  bool get adsRemoved => _prefs.getBool('ads_removed') ?? false;
+
+  Future<void> setAdsRemoved() => _prefs.setBool('ads_removed', true);
+
+  bool get tutorialDone => _prefs.getBool('tutorial_done') ?? false;
+
+  Future<void> setTutorialDone() => _prefs.setBool('tutorial_done', true);
+
   String get themeId => _prefs.getString('theme') ?? 'desert';
 
   Future<void> setTheme(String id) => _prefs.setString('theme', id);

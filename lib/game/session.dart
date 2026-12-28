@@ -8,8 +8,15 @@ import 'sand_world.dart';
 const int kBoardWidth = 160;
 const int kBoardHeight = 304;
 
-/// Simulation steps per 1/60 s frame.
+/// Simulation steps per 1/60 s frame, once the sand is at full pace.
 const int kSandSteps = 5;
+
+/// A released block starts at one step a frame and gains one more every this
+/// many frames, so the eye can follow the pour.
+const int kEaseFrames = 12;
+
+/// Matching rows are looked for every this many steps.
+const int kCheckSteps = 4 * kSandSteps;
 
 /// How many coming pieces the player can see.
 const int kPreviewCount = 3;
@@ -278,6 +285,9 @@ class GameSession {
 
   bool _settled = true;
   int _sinceCheck = 0;
+
+  /// Frames since the sand was last let loose.
+  int _pace = kSandSteps * kEaseFrames;
   final List<GameEvent> _events = [];
 
   bool get isSettled => _settled && flashing.isEmpty;
@@ -434,6 +444,7 @@ class GameSession {
     piecesUsed++;
     _explodedSinceDrop = false;
     _settled = false;
+    _pace = 0;
     _events.add(DropEvent(color));
 
     current = upcoming.first;
@@ -520,7 +531,8 @@ class GameSession {
   /// What the player's release does: drop now, or right after the explosion
   /// that is playing, so the input is never lost.
   void requestDrop() {
-    if (flashing.isNotEmpty || bomb != null) {
+    // The last block may still be pouring out of the drop zone.
+    if (flashing.isNotEmpty || bomb != null || (!_settled && !canDrop)) {
       _dropQueued = true;
     } else {
       drop();
@@ -546,7 +558,10 @@ class GameSession {
       _simulate();
       _updateAim();
     }
-    if (_dropQueued && flashing.isEmpty && bomb == null) {
+    if (_dropQueued &&
+        flashing.isEmpty &&
+        bomb == null &&
+        (_settled || canDrop)) {
       _dropQueued = false;
       drop();
     }
@@ -564,9 +579,11 @@ class GameSession {
 
   void _simulate() {
     if (_settled) return;
-    // Several sand steps per frame make the sand pour quickly.
+    // Only the pace on screen eases in; the steps themselves, and how often
+    // rows are looked for, stay the same.
+    final steps = min(kSandSteps, 1 + _pace++ ~/ kEaseFrames);
     var moved = false;
-    for (var i = 0; i < kSandSteps; i++) {
+    for (var i = 0; i < steps; i++) {
       if (world.step()) moved = true;
     }
     if (world.dissolved.isNotEmpty) {
@@ -581,7 +598,8 @@ class GameSession {
       moved = true;
     }
     _settled = !moved;
-    if (++_sinceCheck >= 4 || _settled) {
+    _sinceCheck += steps;
+    if (_sinceCheck >= kCheckSteps || _settled) {
       _sinceCheck = 0;
       final spans = world.findSpans();
       if (spans.isNotEmpty) {
@@ -618,6 +636,8 @@ class GameSession {
     final grains = world.explode(flashing);
     flashing = const [];
     _settled = false;
+    // What rests on the blasted rows tumbles down a little slower too.
+    _pace = kEaseFrames;
     combo++;
     _explodedSinceDrop = true;
     bestCombo = max(bestCombo, combo);
@@ -717,6 +737,8 @@ class GameSession {
       if (flashing.isNotEmpty) {
         if (--flashLeft <= 0) _explode();
       } else {
+        // Nobody is watching, so there is nothing to ease in.
+        _pace = kSandSteps * kEaseFrames;
         _simulate();
       }
       events.addAll(_events);

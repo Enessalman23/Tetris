@@ -10,11 +10,13 @@ import '../game/levels.dart';
 import '../game/pieces.dart';
 import '../game/sand_world.dart';
 import '../game/session.dart';
+import '../l10n.dart';
 import '../services/ads.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
 import 'board.dart';
 import 'booster_icon.dart';
+import 'tutorial.dart';
 import 'widgets.dart';
 
 /// About 1.3 seconds between winning or losing and the end screen.
@@ -52,8 +54,9 @@ class GameScreenState extends State<GameScreen>
   late final GameSession session = GameSession(
     level: widget.level,
     mode: widget.mode,
+    // Every attempt deals its own blocks; only the daily puzzle repeats.
     seed: widget.seed ??
-        (widget.level == null && widget.mode != GameMode.daily
+        (widget.mode != GameMode.daily
             ? DateTime.now().millisecondsSinceEpoch
             : null),
   );
@@ -87,6 +90,24 @@ class GameScreenState extends State<GameScreen>
   /// Steps to wait so the last explosion is seen before the end screen.
   int _endDelay = 0;
   bool _showEnd = false;
+
+  /// The first game explains itself until the first row is blasted.
+  late final bool _teaching = !widget.storage.tutorialDone &&
+      widget.storage.totalClears == 0 &&
+      session.mode != GameMode.daily;
+
+  /// Pieces used when that first row went.
+  int? _clearedAt;
+
+  /// Which tutorial step is on screen, or null.
+  int? get _lesson {
+    if (!_teaching || session.status != GameStatus.playing) return null;
+    final used = session.piecesUsed;
+    final cleared = _clearedAt;
+    if (cleared != null) return used <= cleared + 1 ? 3 : null;
+    if (used > 10) return null;
+    return used == 0 ? 0 : (used < 4 ? 1 : 2);
+  }
 
   double _dragGrains = 0;
   Offset _dragTotal = Offset.zero;
@@ -170,7 +191,7 @@ class GameScreenState extends State<GameScreen>
     _saveTotals();
     final fresh = widget.storage.claimAchievements(combo: session.bestCombo);
     for (final Achievement a in fresh) {
-      _renderer.announce('BAŞARIM!\n${a.name}');
+      _renderer.announce('${say('BAŞARIM!', 'UNLOCKED!')}\n${tr(a.name)}');
     }
   }
 
@@ -196,7 +217,8 @@ class GameScreenState extends State<GameScreen>
         Sfx.play('rise');
         session.mode == GameMode.relax
             ? _renderer.drain(event.grains)
-            : _renderer.drain(event.grains, 'İKİNCİ ŞANS');
+            : _renderer.drain(
+                event.grains, say('İKİNCİ ŞANS', 'SECOND CHANCE'));
       case RiseEvent():
         Sfx.play('rise');
         _renderer.rumble();
@@ -205,10 +227,14 @@ class GameScreenState extends State<GameScreen>
       case ExplodeEvent():
         Sfx.play('explode');
         if (event.combo > 1) Sfx.play('combo');
+        if (_teaching && _clearedAt == null) {
+          _clearedAt = session.piecesUsed;
+          unawaited(widget.storage.setTutorialDone());
+        }
         _renderer.explode(event);
         _claimAchievements();
       case UnlockEvent():
-        _renderer.announce(event.message);
+        _renderer.announce(tr(event.message));
       case EndEvent():
         _finish(event.won);
     }
@@ -298,7 +324,7 @@ class GameScreenState extends State<GameScreen>
   Future<void> _after(VoidCallback go) async {
     if (_busy) return;
     _busy = true;
-    await Ads.instance.betweenGames();
+    if (!widget.storage.adsRemoved) await Ads.instance.betweenGames();
     _busy = false;
     if (mounted) go();
   }
@@ -368,6 +394,7 @@ class GameScreenState extends State<GameScreen>
           children: [
             Background(
               'bg_game',
+              wash: kTheme.sky,
               child: Column(
                 children: [
                   _hud(),
@@ -389,13 +416,16 @@ class GameScreenState extends State<GameScreen>
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
         children: [
-          IconArtButton(icon: 'ic_pause', label: 'Duraklat', onTap: _pause),
+          IconArtButton(
+              icon: 'ic_pause',
+              label: say('Duraklat', 'Pause'),
+              onTap: _pause),
           const SizedBox(width: 10),
           Expanded(child: _leftStat()),
           Expanded(child: _rightStat()),
           Column(
             children: [
-              const OutlineText('SIRADA', size: 12, color: kGold),
+              OutlineText(say('SIRADA', 'NEXT'), size: 12, color: kGold),
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -418,7 +448,7 @@ class GameScreenState extends State<GameScreen>
   Widget _leftStat() {
     final level = widget.level;
     return level == null
-        ? _stat('SKOR', '${session.score}')
+        ? _stat(say('SKOR', 'SCORE'), '${session.score}')
         : _stat(
             _goalLabel(level),
             '${session.progress.$1}/${session.progress.$2}',
@@ -426,21 +456,26 @@ class GameScreenState extends State<GameScreen>
   }
 
   Widget _rightStat() => switch (session.mode) {
-        GameMode.classic => _stat('EN İYİ', '${widget.storage.bestScore}'),
-        GameMode.timeAttack =>
-          _stat('SÜRE', '${(session.timeLeft / 60).ceil()}'),
-        GameMode.relax => _stat('PATLAMA', '${session.clears}'),
+        GameMode.classic =>
+          _stat(say('EN İYİ', 'BEST'), '${widget.storage.bestScore}'),
+        GameMode.timeAttack => _stat(
+            say('SÜRE', 'TIME'), '${(session.timeLeft / 60).ceil()}'),
+        GameMode.relax => _stat(say('PATLAMA', 'BLASTS'), '${session.clears}'),
         GameMode.challenge ||
         GameMode.daily =>
-          _stat('BLOK', '${session.piecesLeft}'),
+          _stat(say('BLOK', 'BLOCKS'), '${session.piecesLeft}'),
       };
 
   String _goalLabel(LevelDef level) => switch (level.goal) {
-        GoalType.clears => 'PATLAT',
-        GoalType.score => 'PUAN',
-        GoalType.collect => kColorNames[level.color].toUpperCase(),
-        GoalType.dig => 'KAZI',
+        GoalType.clears => say('PATLAT', 'BLAST'),
+        GoalType.score => say('PUAN', 'SCORE'),
+        GoalType.collect => _capitals(tr(kColorNames[level.color])),
+        GoalType.dig => say('KAZI', 'DIG'),
       };
+
+  /// Upper case that keeps the Turkish dot on the i.
+  String _capitals(String text) =>
+      (english ? text : text.replaceAll('i', 'İ')).toUpperCase();
 
   Widget _stat(String title, String value) => Column(
         children: [
@@ -478,7 +513,7 @@ class GameScreenState extends State<GameScreen>
             aspectRatio: kBoardWidth / kBoardHeight,
             child: Container(
               decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFB8863B), width: 3),
+                border: Border.all(color: kTheme.frame, width: 3),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -489,9 +524,11 @@ class GameScreenState extends State<GameScreen>
                       CustomPaint(painter: BoardPainter(_renderer)),
                       _timer(),
                       _conditions(),
-                      if (widget.level?.hint != null &&
+                      if (_lesson case final lesson?)
+                        TutorialOverlay(lesson)
+                      else if (widget.level?.hint != null &&
                           session.piecesUsed == 0)
-                        _hint(widget.level!.hint!)
+                        _hint(tr(widget.level!.hint!))
                       else if (session.status == GameStatus.playing &&
                           _specialHint != null)
                         _hint(_specialHint!),
@@ -535,10 +572,15 @@ class GameScreenState extends State<GameScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (wind != 0)
-            OutlineText(wind > 0 ? 'RÜZGAR >>>' : '<<< RÜZGAR', size: 14),
+            OutlineText(
+              wind > 0
+                  ? say('RÜZGAR >>>', 'WIND >>>')
+                  : say('<<< RÜZGAR', '<<< WIND'),
+              size: 14,
+            ),
           if (rising != null)
             OutlineText(
-              'YÜKSELİŞ: $rising',
+              say('YÜKSELİŞ: $rising', 'RISING: $rising'),
               size: 14,
               color: rising <= 1 ? const Color(0xFFFF6B6B) : Colors.white,
             ),
@@ -549,11 +591,16 @@ class GameScreenState extends State<GameScreen>
 
   /// Says what the aimed piece does, when it is a special one.
   String? get _specialHint => switch (session.current.special) {
-        Special.bomb => 'BOMBA: düştüğü yeri uçurur',
-        Special.water => 'SU: kumu düzleştirir, sonra uçar',
-        Special.rainbow => 'GÖKKUŞAĞI: her renkle eşleşir',
-        Special.ice => 'BUZ: 2 blok sonra kuma çözülür',
-        Special.acid => 'ASİT: kumu ve tahtayı eritir',
+        Special.bomb =>
+          say('BOMBA: düştüğü yeri uçurur', 'BOMB: blows up where it lands'),
+        Special.water => say('SU: kumu düzleştirir, sonra uçar',
+            'WATER: levels the sand, then dries'),
+        Special.rainbow => say('GÖKKUŞAĞI: her renkle eşleşir',
+            'RAINBOW: matches every colour'),
+        Special.ice => say(
+            'BUZ: 2 blok sonra kuma çözülür', 'ICE: melts after 2 blocks'),
+        Special.acid =>
+          say('ASİT: kumu ve tahtayı eritir', 'ACID: eats sand and wood'),
         null => null,
       };
 
@@ -566,7 +613,7 @@ class GameScreenState extends State<GameScreen>
 
   Widget _controls() {
     final drop = GameButton(
-      label: 'BIRAK',
+      label: say('BIRAK', 'DROP'),
       width: session.boostersAllowed ? 156 : 240,
       height: 60,
       fontSize: 24,
@@ -601,7 +648,8 @@ class GameScreenState extends State<GameScreen>
     return Semantics(
       container: true,
       button: true,
-      label: 'Güçlendirici ${booster.label}, $count adet',
+      label: say('Güçlendirici ${booster.label}, $count adet',
+          'Booster ${tr(booster.label)}, $count left'),
       excludeSemantics: true,
       onTap: () => _boost(booster),
       child: GestureDetector(
@@ -641,22 +689,23 @@ class GameScreenState extends State<GameScreen>
     return _scrim(
       GamePanel(
         children: [
-          OutlineText(booster.label, size: 24, color: kGold),
+          OutlineText(tr(booster.label), size: 24, color: kGold),
           const SizedBox(height: 8),
           BoosterIcon(booster, size: 48),
           const SizedBox(height: 8),
-          OutlineText(booster.description, size: 15),
+          OutlineText(tr(booster.description), size: 15),
           const SizedBox(height: 8),
           CoinBadge(widget.storage.coins),
           const SizedBox(height: 12),
           GameButton(
-            label: 'AL: ${booster.price} ALTIN',
+            label: say(
+                'AL: ${booster.price} ALTIN', 'BUY: ${booster.price} COINS'),
             onTap: widget.storage.coins >= booster.price
                 ? () => _closeOffer(buy: true)
                 : null,
           ),
           const SizedBox(height: 8),
-          GameButton(label: 'VAZGEÇ', onTap: _closeOffer),
+          GameButton(label: say('VAZGEÇ', 'CANCEL'), onTap: _closeOffer),
         ],
       ),
     );
@@ -668,21 +717,22 @@ class GameScreenState extends State<GameScreen>
   Widget _pauseOverlay() => _scrim(
         GamePanel(
           children: [
-            const OutlineText('DURAKLATILDI', size: 24, color: kGold),
+            OutlineText(say('DURAKLATILDI', 'PAUSED'), size: 24, color: kGold),
             const SizedBox(height: 16),
             GameButton(
-              label: 'DEVAM',
+              label: say('DEVAM', 'RESUME'),
               icon: 'ic_play',
               onTap: () => setState(() => _paused = false),
             ),
             const SizedBox(height: 8),
             GameButton(
-              label: 'BAŞTAN',
+              label: say('BAŞTAN', 'RESTART'),
               icon: 'ic_restart',
               onTap: _restart,
             ),
             const SizedBox(height: 8),
-            GameButton(label: 'ÇIKIŞ', icon: 'ic_home', onTap: _leave),
+            GameButton(
+                label: say('ÇIKIŞ', 'QUIT'), icon: 'ic_home', onTap: _leave),
           ],
         ),
       );
@@ -692,16 +742,16 @@ class GameScreenState extends State<GameScreen>
     final won = session.status == GameStatus.won;
     final hasNext = won && level != null && level.id < kLevels.length;
     final title = won
-        ? 'BAŞARDIN!'
+        ? say('BAŞARDIN!', 'YOU WIN!')
         : switch (session.mode) {
-            GameMode.challenge => 'OLMADI',
+            GameMode.challenge => say('OLMADI', 'FAILED'),
             GameMode.timeAttack
                 when session.endReason == EndReason.outOfTime =>
-              'SÜRE DOLDU',
+              say('SÜRE DOLDU', "TIME'S UP"),
             GameMode.daily
                 when session.endReason == EndReason.outOfPieces =>
-              'GÜNÜN SKORU',
-            _ => 'OYUN BİTTİ',
+              say('GÜNÜN SKORU', "TODAY'S SCORE"),
+            _ => say('OYUN BİTTİ', 'GAME OVER'),
           };
     return _scrim(
       GamePanel(
@@ -727,20 +777,30 @@ class GameScreenState extends State<GameScreen>
               ],
             ),
           const SizedBox(height: 8),
-          OutlineText('Skor: ${session.score}', size: 20),
+          OutlineText(
+              say('Skor: ${session.score}', 'Score: ${session.score}'),
+              size: 20),
           if (session.mode == GameMode.classic)
-            OutlineText('En iyi: ${widget.storage.bestScore}', size: 16),
+            OutlineText(
+                say('En iyi: ${widget.storage.bestScore}',
+                    'Best: ${widget.storage.bestScore}'),
+                size: 16),
           if (session.mode == GameMode.timeAttack)
-            OutlineText('En iyi: ${widget.storage.bestTimeScore}', size: 16),
+            OutlineText(
+                say('En iyi: ${widget.storage.bestTimeScore}',
+                    'Best: ${widget.storage.bestTimeScore}'),
+                size: 16),
           if (session.mode == GameMode.daily)
             OutlineText(
-              'Bugünün en iyisi: ${widget.storage.dailyScore(session.day) ?? 0}',
+              say(
+                  'Bugünün en iyisi: ${widget.storage.dailyScore(session.day) ?? 0}',
+                  "Today's best: ${widget.storage.dailyScore(session.day) ?? 0}"),
               size: 16,
             ),
           if (_earned > 0) ...[
             const SizedBox(height: 6),
             OutlineText(
-              '+${_doubled ? _earned * 2 : _earned} altın',
+              '+${_doubled ? _earned * 2 : _earned} ${say('altın', 'coins')}',
               size: 18,
               color: kGold,
             ),
@@ -748,7 +808,7 @@ class GameScreenState extends State<GameScreen>
           const SizedBox(height: 16),
           if (session.canRevive && Ads.instance.rewardedReady) ...[
             GameButton(
-              label: 'DEVAM ET (REKLAM)',
+              label: say('DEVAM ET (REKLAM)', 'CONTINUE (AD)'),
               icon: 'ic_play',
               onTap: _busy ? null : _revive,
             ),
@@ -756,7 +816,7 @@ class GameScreenState extends State<GameScreen>
           ],
           if (_earned > 0 && !_doubled && Ads.instance.rewardedReady) ...[
             GameButton(
-              label: '2 KAT ALTIN (REKLAM)',
+              label: say('2 KAT ALTIN (REKLAM)', 'DOUBLE COINS (AD)'),
               icon: 'ic_coin',
               onTap: _busy ? null : _double,
             ),
@@ -764,20 +824,20 @@ class GameScreenState extends State<GameScreen>
           ],
           if (hasNext) ...[
             GameButton(
-              label: 'SONRAKİ',
+              label: say('SONRAKİ', 'NEXT'),
               icon: 'ic_play',
               onTap: () => _after(() => _replace(kLevels[level.id])),
             ),
             const SizedBox(height: 8),
           ],
           GameButton(
-            label: 'YENİDEN OYNA',
+            label: say('YENİDEN OYNA', 'PLAY AGAIN'),
             icon: 'ic_restart',
             onTap: () => _after(_restart),
           ),
           const SizedBox(height: 8),
           GameButton(
-            label: 'MENÜ',
+            label: say('MENÜ', 'MENU'),
             icon: 'ic_home',
             onTap: () => _after(_leave),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../game/reminders.dart';
+import '../l10n.dart';
 import 'storage.dart';
 
 /// What the game needs from the system's notifications. This one does
@@ -88,11 +89,12 @@ class LocalNotifier extends Notifier {
         body: r.body,
         // An exact moment, so no time zone database is needed.
         scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'reminders',
-            'Hatırlatmalar',
-            channelDescription: 'Günlük ödül ve görev hatırlatmaları',
+            say('Hatırlatmalar', 'Reminders'),
+            channelDescription: say('Günlük ödül ve görev hatırlatmaları',
+                'Daily reward and mission reminders'),
           ),
         ),
         // No need to be on the minute, so no exact alarm permission.

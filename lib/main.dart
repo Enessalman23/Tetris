@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n.dart';
 import 'services/ads.dart';
 import 'services/notifier.dart';
+import 'services/purchases.dart';
 import 'services/sfx.dart';
 import 'services/storage.dart';
+import 'ui/loading_screen.dart';
 import 'ui/menu_screen.dart';
 import 'ui/themes.dart';
 import 'ui/widgets.dart';
@@ -18,6 +21,7 @@ Future<void> main() async {
   if (android) {
     Ads.instance = AdMobAds();
     Notifier.instance = LocalNotifier();
+    Purchases.instance = StorePurchases();
   }
   await start();
 }
@@ -34,16 +38,26 @@ Future<void> start() async {
     );
   });
   final storage = await Storage.load();
+  final code = storage.language ?? PlatformDispatcher.instance.locale.languageCode;
+  english = code != 'tr';
   Sfx.enabled = storage.soundOn;
   Sfx.vibration = storage.vibrationOn;
   Sfx.musicOn = storage.musicOn;
   unawaited(Sfx.init());
-  runApp(KumSeliApp(storage: storage));
-  unawaited(_askPermissions(storage));
+  runApp(KumSeliApp(
+    storage: storage,
+    loading: true,
+    // The dialogs wait until the opening screen has gone.
+    onReady: () => unawaited(_askPermissions(storage)),
+  ));
 }
 
 /// One dialog after the other: notifications first, then ad consent.
 Future<void> _askPermissions(Storage storage) async {
+  // No dialog, so it need not wait for the others.
+  unawaited(Purchases.instance.init(storage).catchError((Object error) {
+    debugPrint('Purchases: $error');
+  }));
   await Notifier.instance.start(storage);
   try {
     await Ads.instance.init();
@@ -53,9 +67,20 @@ Future<void> _askPermissions(Storage storage) async {
 }
 
 class KumSeliApp extends StatefulWidget {
-  const KumSeliApp({super.key, required this.storage});
+  const KumSeliApp({
+    super.key,
+    required this.storage,
+    this.loading = false,
+    this.onReady,
+  });
 
   final Storage storage;
+
+  /// Whether to open on the loading screen rather than straight on the menu.
+  final bool loading;
+
+  /// Called when the loading screen hands over to the menu.
+  final VoidCallback? onReady;
 
   @override
   State<KumSeliApp> createState() => _KumSeliAppState();
@@ -96,6 +121,11 @@ class _KumSeliAppState extends State<KumSeliApp> with WidgetsBindingObserver {
           fontFamily: 'Pixel',
           scaffoldBackgroundColor: const Color(0xFF171020),
         ),
-        home: MenuScreen(storage: widget.storage),
+        home: widget.loading
+            ? LoadingScreen(
+                next: MenuScreen(storage: widget.storage),
+                onReady: widget.onReady,
+              )
+            : MenuScreen(storage: widget.storage),
       );
 }

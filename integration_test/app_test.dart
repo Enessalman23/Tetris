@@ -11,6 +11,7 @@ import 'package:kum_seli/game/pieces.dart';
 import 'package:kum_seli/game/session.dart';
 import 'package:kum_seli/main.dart' as app;
 import 'package:kum_seli/ui/game_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> wait(WidgetTester tester, int milliseconds) async {
   final end = DateTime.now().add(Duration(milliseconds: milliseconds));
@@ -27,9 +28,12 @@ void main() {
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('menu, classic game and winning level 1', (tester) async {
+    // The buttons are looked up by their Turkish names.
+    await (await SharedPreferences.getInstance()).setString('language', 'tr');
     // No ads or notification dialog: nothing may cover the game here.
     await app.start();
-    await wait(tester, 2000);
+    // The loading screen comes first.
+    await wait(tester, 4000);
 
     // Classic: play several pieces while recording frame times.
     await tester.tap(find.bySemanticsLabel('KLASİK'));

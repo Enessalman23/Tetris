@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../services/storage.dart';
 
-/// A look for the game: the five sand colours and the board behind them.
+/// How the grains of a theme are textured, and what drifts behind them.
+enum Grain { sandy, neon, candy, gem, dusk, ember, leaf, frost }
+
+/// A look for the game: the five sand colours, the board behind them and the
+/// sky around it.
 ///
 /// Every theme keeps red red, blue blue and so on, because levels name the
 /// colours they ask for.
@@ -11,8 +15,13 @@ class GameTheme {
     this.id,
     this.name,
     this.stars,
-    this.sand,
-    this.board, {
+    this.sand, {
+    required this.boardTop,
+    required this.boardBottom,
+    required this.frame,
+    required this.accent,
+    required this.sky,
+    required this.grain,
     this.price = 0,
   });
 
@@ -27,7 +36,21 @@ class GameTheme {
 
   /// Red, blue, green, yellow, purple.
   final List<Color> sand;
-  final Color board;
+
+  /// The board shades from top to bottom.
+  final Color boardTop;
+  final Color boardBottom;
+
+  /// Border around the board.
+  final Color frame;
+
+  /// Lane lines and whatever drifts across the board.
+  final Color accent;
+
+  /// Laid over the picture behind the game.
+  final Color sky;
+
+  final Grain grain;
 
   /// Owned: everyone's, bought, or earned with enough stars.
   bool openFor(Storage storage) {
@@ -44,26 +67,36 @@ const List<GameTheme> kThemes = [
     'Çöl',
     0,
     [
-      Color(0xFFE8494F),
-      Color(0xFF3E86F5),
-      Color(0xFF45C65A),
-      Color(0xFFF7C63D),
-      Color(0xFFB05CF0),
+      Color(0xFFE4553A),
+      Color(0xFF3B8FD4),
+      Color(0xFF74B03C),
+      Color(0xFFF2B93B),
+      Color(0xFFA65CC4),
     ],
-    Color(0xD90E0A18),
+    boardTop: Color(0xF2241409),
+    boardBottom: Color(0xF2573318),
+    frame: Color(0xFFD9A14E),
+    accent: Color(0xFFFFD79A),
+    sky: Color(0x4DB06A24),
+    grain: Grain.sandy,
   ),
   GameTheme(
     'neon',
     'Neon',
     15,
     [
-      Color(0xFFFF2E63),
-      Color(0xFF00B7FF),
-      Color(0xFF2BFF88),
-      Color(0xFFFFE600),
-      Color(0xFFD13BFF),
+      Color(0xFFFF0A54),
+      Color(0xFF00E1FF),
+      Color(0xFF39FF14),
+      Color(0xFFFFF200),
+      Color(0xFFD100FF),
     ],
-    Color(0xF2050309),
+    boardTop: Color(0xFF000000),
+    boardBottom: Color(0xFF12002B),
+    frame: Color(0xFF00F5FF),
+    accent: Color(0xFFFF2BD6),
+    sky: Color(0xB3060018),
+    grain: Grain.neon,
     price: 300,
   ),
   GameTheme(
@@ -71,13 +104,18 @@ const List<GameTheme> kThemes = [
     'Şeker',
     35,
     [
-      Color(0xFFFF8FA3),
-      Color(0xFF8EC5FF),
-      Color(0xFF9BE8A8),
-      Color(0xFFFFE08A),
-      Color(0xFFCDA9FF),
+      Color(0xFFFF7E9D),
+      Color(0xFF86CBFF),
+      Color(0xFFA6F2B0),
+      Color(0xFFFFEC8F),
+      Color(0xFFD6B0FF),
     ],
-    Color(0xE6241B33),
+    boardTop: Color(0xFF5B2F6E),
+    boardBottom: Color(0xFFA9527F),
+    frame: Color(0xFFFFA8D0),
+    accent: Color(0xFFFFD3EA),
+    sky: Color(0x80C0508C),
+    grain: Grain.candy,
     price: 600,
   ),
   GameTheme(
@@ -85,13 +123,18 @@ const List<GameTheme> kThemes = [
     'Mücevher',
     60,
     [
-      Color(0xFFC2185B),
-      Color(0xFF1E5FD6),
-      Color(0xFF0FA37F),
-      Color(0xFFE0A100),
-      Color(0xFF7B2FD0),
+      Color(0xFFD1083C),
+      Color(0xFF1747D1),
+      Color(0xFF00956E),
+      Color(0xFFE79F00),
+      Color(0xFF7A17C9),
     ],
-    Color(0xEB071A24),
+    boardTop: Color(0xFF052A33),
+    boardBottom: Color(0xFF020B14),
+    frame: Color(0xFF3FE0C8),
+    accent: Color(0xFFB8FFF2),
+    sky: Color(0x8C00505C),
+    grain: Grain.gem,
     price: 1000,
   ),
   GameTheme(
@@ -99,13 +142,18 @@ const List<GameTheme> kThemes = [
     'Gün Batımı',
     90,
     [
-      Color(0xFFFF5E4D),
-      Color(0xFF5C7CFA),
-      Color(0xFF7FBF5A),
-      Color(0xFFFFB13D),
-      Color(0xFFC057C9),
+      Color(0xFFFF4D4D),
+      Color(0xFF4F7BFF),
+      Color(0xFF9CCB3B),
+      Color(0xFFFFC02E),
+      Color(0xFFB83FA8),
     ],
-    Color(0xE62A0F1E),
+    boardTop: Color(0xFF1F1148),
+    boardBottom: Color(0xFF9C3D34),
+    frame: Color(0xFFFF8A3D),
+    accent: Color(0xFFFFB25C),
+    sky: Color(0x80C24A3A),
+    grain: Grain.dusk,
     price: 1500,
   ),
   GameTheme(
@@ -113,13 +161,18 @@ const List<GameTheme> kThemes = [
     'Lav',
     null,
     [
-      Color(0xFFFF3B30),
-      Color(0xFF4B7BEC),
-      Color(0xFF6FCF4A),
-      Color(0xFFFFA21F),
-      Color(0xFFE14FA8),
+      Color(0xFFFF1F0F),
+      Color(0xFF2F74E8),
+      Color(0xFF93D41B),
+      Color(0xFFFF9500),
+      Color(0xFFE0268C),
     ],
-    Color(0xF01C0803),
+    boardTop: Color(0xFF0C0202),
+    boardBottom: Color(0xFF6B1403),
+    frame: Color(0xFFFF5A1F),
+    accent: Color(0xFFFF8A2A),
+    sky: Color(0x99520A00),
+    grain: Grain.ember,
     price: 500,
   ),
   GameTheme(
@@ -127,13 +180,18 @@ const List<GameTheme> kThemes = [
     'Orman',
     null,
     [
-      Color(0xFFD9574A),
-      Color(0xFF3F8FCF),
-      Color(0xFF3FA34D),
-      Color(0xFFD9B13B),
-      Color(0xFF8E5BC7),
+      Color(0xFFC1443C),
+      Color(0xFF2C86AE),
+      Color(0xFF2E9E3A),
+      Color(0xFFD3A22A),
+      Color(0xFF82509F),
     ],
-    Color(0xEB0A1A10),
+    boardTop: Color(0xFF0B2412),
+    boardBottom: Color(0xFF2C5424),
+    frame: Color(0xFF8BC34A),
+    accent: Color(0xFFB7E36B),
+    sky: Color(0x99103D18),
+    grain: Grain.leaf,
     price: 800,
   ),
   GameTheme(
@@ -141,13 +199,18 @@ const List<GameTheme> kThemes = [
     'Buzul',
     null,
     [
-      Color(0xFFFF6F91),
-      Color(0xFF4FA8FF),
-      Color(0xFF52E0C4),
-      Color(0xFFFFEC8B),
-      Color(0xFFA98BFF),
+      Color(0xFFFF5F8A),
+      Color(0xFF1F95FF),
+      Color(0xFF2FE3C6),
+      Color(0xFFFFF4A6),
+      Color(0xFF9A86FF),
     ],
-    Color(0xE80B1C2E),
+    boardTop: Color(0xFF0A2A4D),
+    boardBottom: Color(0xFF3F7FA8),
+    frame: Color(0xFFBFEFFF),
+    accent: Color(0xFFEAFBFF),
+    sky: Color(0x802D7FB8),
+    grain: Grain.frost,
     price: 1200,
   ),
 ];

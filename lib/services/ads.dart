@@ -4,11 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-/// Ad unit numbers. These are Google's public test units: they show sample
-/// ads and earn nothing. Put your own AdMob units here before publishing, and
-/// your app id in `android/app/src/main/AndroidManifest.xml`.
-const String kInterstitialUnit = 'ca-app-pub-3940256099942544/1033173712';
-const String kRewardedUnit = 'ca-app-pub-3940256099942544/5224354917';
+/// Debug and profile builds, and copies built for trying out with
+/// `--dart-define=TEST_ADS=true`, use Google's public test units. Tapping your
+/// own real ads can get the AdMob account suspended.
+const bool kTestAds = !kReleaseMode || bool.fromEnvironment('TEST_ADS');
+
+/// Ad unit numbers. The app id that goes with the real ones is in
+/// `android/app/src/main/AndroidManifest.xml`.
+const String kInterstitialUnit = kTestAds
+    ? 'ca-app-pub-3940256099942544/1033173712'
+    : 'ca-app-pub-1867985956294802/7871235513';
+const String kRewardedUnit = kTestAds
+    ? 'ca-app-pub-3940256099942544/5224354917'
+    : 'ca-app-pub-1867985956294802/7084767452';
 
 /// Decides when a full-screen ad may come between two games.
 class AdPacer {

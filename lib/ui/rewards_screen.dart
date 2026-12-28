@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../game/economy.dart';
 import '../game/session.dart';
+import '../l10n.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
 import 'widgets.dart';
@@ -26,7 +27,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
       highlight: ready,
       child: Column(
         children: [
-          const OutlineText('GÜNLÜK ÖDÜL', size: 20, color: kGold),
+          OutlineText(say('GÜNLÜK ÖDÜL', 'DAILY REWARD'),
+              size: 20, color: kGold),
           const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.center,
@@ -48,7 +50,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   ),
                   child: Column(
                     children: [
-                      OutlineText('${i + 1}. gün', size: 11),
+                      OutlineText(say('${i + 1}. gün', 'Day ${i + 1}'), size: 11),
                       OutlineText('${kDailyRewards[i]}', size: 15),
                     ],
                   ),
@@ -57,7 +59,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
           ),
           const SizedBox(height: 10),
           GameButton(
-            label: ready ? 'ÖDÜLÜ AL' : 'YARIN YİNE GEL',
+            label: ready
+                ? say('ÖDÜLÜ AL', 'CLAIM')
+                : say('YARIN YİNE GEL', 'COME BACK TOMORROW'),
             onTap: ready
                 ? () => setState(() {
                       storage.claimReward(day);
@@ -82,10 +86,10 @@ class _RewardsScreenState extends State<RewardsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                OutlineText(mission.text, size: 16, align: TextAlign.left),
+                OutlineText(tr(mission.text), size: 16, align: TextAlign.left),
                 const SizedBox(height: 4),
                 OutlineText(
-                  '$done/${mission.target}   +${mission.reward} altın',
+                  '$done/${mission.target}   +${mission.reward} ${say('altın', 'coins')}',
                   size: 13,
                   color: kGold,
                   align: TextAlign.left,
@@ -94,7 +98,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
             ),
           ),
           GameButton(
-            label: claimed ? 'ALINDI' : 'AL',
+            label: claimed ? say('ALINDI', 'DONE') : say('AL', 'GET'),
             width: 100,
             height: 58,
             fontSize: 15,
@@ -114,11 +118,12 @@ class _RewardsScreenState extends State<RewardsScreen> {
   Widget build(BuildContext context) {
     final day = dayNumber(DateTime.now());
     return GamePage(
-      'GÖREVLER',
+      say('GÖREVLER', 'MISSIONS'),
       trailing: CoinBadge(storage.coins, size: 16),
       children: [
         _login(day),
-        const OutlineText('BUGÜNÜN GÖREVLERİ', size: 20, color: kGold),
+        OutlineText(say('BUGÜNÜN GÖREVLERİ', "TODAY'S MISSIONS"),
+            size: 20, color: kGold),
         const SizedBox(height: 8),
         for (final mission in missionsOf(day)) _mission(mission, day),
       ],

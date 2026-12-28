@@ -8,7 +8,10 @@ import 'package:flutter/services.dart';
 import '../game/pieces.dart';
 import '../game/sand_world.dart';
 import '../game/session.dart';
+import '../l10n.dart';
 import 'explosion_fx.dart';
+import 'scenery.dart';
+import 'themes.dart';
 import 'widgets.dart';
 
 class _Popup {
@@ -122,7 +125,7 @@ class BoardRenderer extends ChangeNotifier {
     shake = 10;
     flash = 0.3;
     _popups.add(_Popup(
-      'OYUN BİTTİ',
+      say('OYUN BİTTİ', 'GAME OVER'),
       110,
       size: 60,
       color: const Color(0xFFFF5A3D),
@@ -235,7 +238,7 @@ class BoardRenderer extends ChangeNotifier {
       _removePopups((p) => p.y == _praiseRow);
       final step = min(event.combo - 2, _praiseColors.length - 1);
       _popups.add(_Popup(
-        '$praise\nKOMBO x${event.combo}',
+        '${tr(praise)}\n${say('KOMBO', 'COMBO')} x${event.combo}',
         _praiseRow,
         size: 48.0 + step * 6,
         color: _praiseColors[step],
@@ -260,10 +263,12 @@ class BoardRenderer extends ChangeNotifier {
   void fizz(List<ClearedGrain> grains) => _fx.fizz(grains);
 
   /// Sand was let out: the floor of relax mode, or a second chance.
-  void drain(List<ClearedGrain> grains, [String message = 'TABAN AÇILDI']) {
+  void drain(List<ClearedGrain> grains, [String? message]) {
     _fx.chips(grains);
     shake = 12;
-    _popups.add(_Popup(message, 150, size: 36));
+    _popups.add(_Popup(
+        message ?? say('TABAN AÇILDI', 'FLOOR OPENED'), 150,
+        size: 36));
   }
 
   void rumble() => shake = max(shake, 9);
@@ -354,6 +359,29 @@ class BoardRenderer extends ChangeNotifier {
       final color = sandColor(cell, (x + y + frame ~/ 2) ~/ 9);
       var k = shades[world.shade[i]];
       var white = 0.0;
+      // Every theme textures its grains its own way.
+      switch (kTheme.grain) {
+        case Grain.sandy || Grain.dusk:
+          break;
+        case Grain.neon:
+          // Flat and bright, with dark seams like tubes of light.
+          k = y % 4 == 0 ? 0.62 : 1.14;
+        case Grain.candy:
+          // Smooth, with sprinkles.
+          k = 0.97 + (k - 0.97) * 0.3;
+          if ((x * 7 + y * 13) % 31 == 0) white = 0.85;
+        case Grain.gem:
+          k = 1 + (k - 1) * 2.2;
+          if ((x * 11 + y * 7 + frame ~/ 6) % 89 == 0) white = 0.9;
+        case Grain.ember:
+          // Cracked crust with glowing specks.
+          if ((x * 5 + y * 11) % 13 == 0) k *= 0.5;
+          if ((x + y * 3 + frame ~/ 5) % 79 == 0) white = 0.6;
+        case Grain.leaf:
+          k *= (x ~/ 3 + y ~/ 3).isEven ? 0.84 : 1.08;
+        case Grain.frost:
+          if ((x * 3 + y * 7) % 17 == 0) white = 0.7;
+      }
       if (cell > kIce) {
         // Frozen sand: flat, glassy, with slanting glints.
         k = 1.0;
@@ -383,6 +411,7 @@ class BoardRenderer extends ChangeNotifier {
       _pixels[o + 2] = (b + (255 - b) * white).toInt();
       _pixels[o + 3] = 255;
     }
+    _paintTrails();
     if (_burning != null) _applyFire();
     if (session.flashing.isNotEmpty) {
       // The group heats up while a bright wave runs across it.
@@ -395,6 +424,28 @@ class BoardRenderer extends ChangeNotifier {
         for (var c = 0; c < 3; c++) {
           _pixels[o + c] += ((255 - _pixels[o + c]) * glow).toInt();
         }
+      }
+    }
+  }
+
+  /// A short fading streak above every grain in fast fall.
+  void _paintTrails() {
+    final world = session.world;
+    final cells = world.cells;
+    for (var i = kBoardWidth; i < cells.length; i++) {
+      if (world.velocity[i] < 14 || !SandWorld.isSand(cells[i])) continue;
+      final color = sandColor(cells[i]);
+      for (var k = 1; k <= 3; k++) {
+        final above = i - kBoardWidth * k;
+        if (above < 0 || cells[above] != kEmpty) break;
+        final alpha = 150 - k * 40;
+        final o = above * 4;
+        if (_pixels[o + 3] >= alpha) continue;
+        // The pixel format expects premultiplied alpha.
+        _pixels[o] = (color.r * alpha).toInt();
+        _pixels[o + 1] = (color.g * alpha).toInt();
+        _pixels[o + 2] = (color.b * alpha).toInt();
+        _pixels[o + 3] = alpha;
       }
     }
   }
@@ -463,8 +514,8 @@ class BoardPainter extends CustomPainter {
     }
 
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = kBoardColor);
-    final grid = Paint()..color = const Color(0x0DFFFFFF);
+    paintScenery(canvas, rect, kTheme, renderer.frame);
+    final grid = Paint()..color = kTheme.accent.withValues(alpha: 0.09);
     for (var x = kBlockSize; x < kBoardWidth; x += kBlockSize) {
       canvas.drawRect(Rect.fromLTWH(x * s, 0, 1, size.height), grid);
     }

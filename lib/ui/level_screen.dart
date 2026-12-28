@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../game/level.dart';
 import '../game/levels.dart';
+import '../l10n.dart';
 import '../services/sfx.dart';
 import '../services/storage.dart';
 import 'game_screen.dart';
@@ -44,7 +45,7 @@ class _LevelScreenState extends State<LevelScreen> {
                 children: [
                   IconArtButton(
                     icon: 'ic_home',
-                    label: 'Ana menü',
+                    label: say('Ana menü', 'Home'),
                     onTap: () => Navigator.of(context).pop(),
                   ),
                   const Expanded(
@@ -64,7 +65,8 @@ class _LevelScreenState extends State<LevelScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                         child: OutlineText(
-                          '${c + 1}. Bölüm: ${kChapterNames[c]}',
+                          say('${c + 1}. Bölüm: ${kChapterNames[c]}',
+                              'Chapter ${c + 1}: ${tr(kChapterNames[c])}'),
                           size: 20,
                         ),
                       ),
@@ -100,7 +102,8 @@ class _LevelScreenState extends State<LevelScreen> {
     return Semantics(
       button: true,
       enabled: open,
-      label: 'Seviye ${level.id}: ${level.name}',
+      label: say('Seviye ${level.id}: ${level.name}',
+          'Level ${level.id}: ${tr(level.name)}'),
       excludeSemantics: true,
       onTap: open ? () => _open(level) : null,
       child: GestureDetector(

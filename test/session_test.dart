@@ -168,6 +168,53 @@ void main() {
     expect(game.piecesUsed, 2);
   });
 
+  test('a released block eases into its fall', () {
+    final game = GameSession(seed: 1);
+    game.drop();
+    int lowest() {
+      final cells = game.world.cells;
+      return cells.lastIndexWhere((c) => c != kEmpty) ~/ kBoardWidth;
+    }
+
+    var frames = 0;
+    while (lowest() < kBoardHeight - 1) {
+      game.tick();
+      frames++;
+    }
+    // About half a second from the top to the floor, not a blink.
+    expect(frames, inInclusiveRange(20, 45));
+  });
+
+  test('a release while the last block pours is not lost', () {
+    final game = GameSession(seed: 1);
+    game
+      ..drop()
+      ..requestDrop();
+    expect(game.piecesUsed, 1);
+    for (var i = 0; i < 60 && game.piecesUsed == 1; i++) {
+      game.tick();
+    }
+    expect(game.piecesUsed, 2);
+  });
+
+  test('sand still falling after a bomb is never called settled', () {
+    // Stacks of different heights, so the blast comes on different frames.
+    for (var height = 40; height < 120; height += 4) {
+      final game = GameSession(seed: 2)..current = Piece.special(Special.bomb);
+      for (var y = kBoardHeight - height; y < kBoardHeight; y++) {
+        for (var x = 0; x < kBoardWidth; x++) {
+          game.world.put(x, y, 1 + x ~/ 8 % 2);
+        }
+      }
+      game.drop();
+      for (var i = 0; i < 590 && !game.isSettled; i++) {
+        game.tick();
+      }
+      final probe = SandWorld(kBoardWidth, kBoardHeight)..copyFrom(game.world);
+      expect(probe.step(), isFalse, reason: 'height $height');
+    }
+  });
+
   test('sand above the danger line ends the game', () {
     final game = GameSession(seed: 5);
     // Fill the play area with upright stripes, which can never span the board.

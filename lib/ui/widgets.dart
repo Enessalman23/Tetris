@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../game/sand_world.dart';
+import '../l10n.dart';
 import '../services/sfx.dart';
 import 'themes.dart';
 
@@ -11,12 +12,12 @@ const Color kPanelFill = Color(0xF02B1A24);
 /// Colours of every cell value; rebuilt when the theme changes.
 final List<Color> kSandColors = _palette(kThemes.first);
 
-/// The colour behind the sand.
-Color kBoardColor = kThemes.first.board;
+/// The chosen theme.
+GameTheme kTheme = kThemes.first;
 
 void applyTheme(GameTheme theme) {
   kSandColors.setAll(0, _palette(theme));
-  kBoardColor = theme.board;
+  kTheme = theme;
 }
 
 List<Color> _palette(GameTheme theme) => [
@@ -70,7 +71,16 @@ class Art extends StatelessWidget {
 
 /// Full-screen artwork with the screen content on top.
 class Background extends StatelessWidget {
-  const Background(this.name, {super.key, required this.child, this.dim = 0});
+  const Background(
+    this.name, {
+    super.key,
+    required this.child,
+    this.dim = 0,
+    this.wash,
+  });
+
+  /// A colour laid over the picture.
+  final Color? wash;
 
   final String name;
   final Widget child;
@@ -81,6 +91,7 @@ class Background extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Art(name, fit: BoxFit.cover),
+          if (wash != null) ColoredBox(color: wash!),
           if (dim > 0) ColoredBox(color: Color.fromRGBO(10, 6, 16, dim)),
           SafeArea(child: child),
         ],
@@ -328,7 +339,7 @@ class GamePage extends StatelessWidget {
                   children: [
                     IconArtButton(
                       icon: 'ic_home',
-                      label: 'Ana menü',
+                      label: say('Ana menü', 'Home'),
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     Expanded(
@@ -382,7 +393,7 @@ class CoinBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         container: true,
-        label: '$coins altın',
+        label: say('$coins altın', '$coins coins'),
         excludeSemantics: true,
         child: Row(
           mainAxisSize: MainAxisSize.min,
